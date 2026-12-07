@@ -1,5 +1,6 @@
 package com.xiaoman.campus.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,11 +23,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.xiaoman.campus.BuildConfig
 import com.xiaoman.campus.ui.components.PageHeader
 import com.xiaoman.campus.ui.components.XiaomanCard
 import com.xiaoman.campus.ui.theme.XColor
+
+private const val GITHUB_URL = "https://github.com/aisenrou/xiaoman-campus"
 
 private val userAgreement = """
 小满用户协议（本地版）
@@ -55,13 +60,14 @@ private val privacyPolicy = """
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            PageHeader(title = "关于小满", subtitle = "版本 1.4.1 · 本地优先 · 自备 API", onBack = onBack)
+            PageHeader(title = "关于小满", subtitle = "版本 ${BuildConfig.VERSION_NAME} · 本地优先 · 自备 API", onBack = onBack)
         }
         item {
             XiaomanCard {
@@ -97,6 +103,23 @@ fun AboutScreen(onBack: () -> Unit) {
                 Text("投稿人：@senrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
                 Text("抖音号：senrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
                 Text("GitHub：aisenrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+            }
+        }
+        item {
+            XiaomanCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { uriHandler.openUri(GITHUB_URL) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("开源地址", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
+                        Spacer(Modifier.height(3.dp))
+                        Text(GITHUB_URL, style = MaterialTheme.typography.bodySmall, color = XColor.Pine)
+                    }
+                    Text("前往", style = MaterialTheme.typography.labelMedium, color = XColor.Pine)
+                }
             }
         }
         item {

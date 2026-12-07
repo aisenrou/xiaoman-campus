@@ -415,7 +415,7 @@ fun SettingsScreen(
             SettingGroup("关于") {
                 SettingRow(
                     title = "关于小满",
-                    subtitle = "版本 1.4.1 · 本地优先",
+                    subtitle = "版本 ${com.xiaoman.campus.BuildConfig.VERSION_NAME} · 本地优先",
                     icon = Icons.Rounded.Info,
                     iconTint = XColor.Info,
                     iconBg = XColor.InfoSoft,
@@ -486,7 +486,7 @@ fun SettingsScreen(
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
-            title = { Text("小满 1.4.1") },
+            title = { Text("小满 ${com.xiaoman.campus.BuildConfig.VERSION_NAME}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("一个本地优先的大学生活手账。", style = MaterialTheme.typography.bodyMedium)
