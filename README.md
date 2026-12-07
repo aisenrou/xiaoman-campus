@@ -1,39 +1,264 @@
 # 小满 · 校园生活助手
 
-一个面向大学生的一站式校园生活 Android 应用，基于 Kotlin + Jetpack Compose 构建。
+<p align="center">
+  <b>把日子过满一点</b><br>
+  一个本地优先、AI 陪伴的大学生活记录 App
+</p>
 
-## 功能
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-1.9.24-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white">
+  <img alt="Room" src="https://img.shields.io/badge/Room-SQLite-3DDC84">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.4.2-orange">
+  <img alt="Min SDK" src="https://img.shields.io/badge/minSdk-26-blue">
+</p>
 
-- **AI 助手**：通过聊天完成记账、记录饮食、调整课表、添加作业待办
-- **课表管理**：支持教务系统登录自动解析课表，支持调休、窜课、补课、停课等课表调整
-- **账本**：手动记账，支持导入微信 / 支付宝账单 CSV（自动去重、预览后导入）
-- **饮食记录**：记录每日三餐
-- **番茄钟**：锁屏专注模式 + 小窗计时模式
-- **天气**：结合天气数据，由 AI 主动提醒带伞等
-- **长期记忆**：本地结构化记忆库，沉淀用户偏好与习惯，让 AI「不失忆」
-- **数据备份与恢复**
+> 所有数据默认只保存在你的手机里。没有云端账号，没有自建服务器，AI 接口由你自己选择。
+
+## 目录
+
+- [项目简介](#项目简介)
+- [功能特性](#功能特性)
+- [界面结构](#界面结构)
+- [技术架构](#技术架构)
+- [技术栈](#技术栈)
+- [项目结构](#项目结构)
+- [构建与运行](#构建与运行)
+- [AI 接口配置](#ai-接口配置)
+- [数据与隐私](#数据与隐私)
+- [常见问题](#常见问题)
+- [参与贡献](#参与贡献)
+- [免责声明](#免责声明)
+
+## 项目简介
+
+小满是一款面向大学生的 Android 应用，把课表、账本、饮食、手账、番茄钟、天气和 AI 陪伴放进同一个地方。它不追求大而全的功能堆砌，而是希望用最少的操作把日常记录完整地留下来，再让 AI 帮你把这些零散信息串起来。
+
+设计原则：
+
+- **本地优先**：账本、课表、记忆、聊天记录等全部存放在本机应用私有目录，应用没有自建云端服务。
+- **AI 可插拔**：兼容 OpenAI 格式的任意接口，API Key 只保存在本机设置中。
+- **自动去重**：微信 / 支付宝账单导入、课表导入都会先解析、去重并预览，确认后才写入。
+- **自然语言即操作**：记账、记饮食、改课表、加待办都可以直接用聊天完成。
+
+## 功能特性
+
+### 小满 AI
+
+- **对话式操作数据**：说“午饭 25 块”就能记账，说“周三下午加一节高数”就能调整课表，也能记录饮食、添加待办。
+- **兼容 OpenAI 格式接口**：接口地址、模型、温度、最大回复 token 均可自定义。
+- **主动消息**：按设定间隔主动找你说话，可结合天气、课表与待办生成内容。
+- **AI 速记**：把一段自然语言拆解为账本、饮食、待办等结构化记录。
+- **长期记忆**：本地结构化记忆库，从聊天与记录中提炼偏好和习惯，跨会话调用，让 AI「不失忆」。
+- **小满日记**：AI 以陪伴者视角生成日记，可由后台任务定时生成。
+- **识图（可选）**：可单独配置识图接口，关闭后聊天页不显示图片上传入口。
+
+### 课表
+
+- **教务系统登录导入**：内置 WebView 登录教务系统，自动解析课程、教室、老师、时间等字段。
+- **课表调整**：支持调休、窜课、补课、停课。
+- **周次视图**：按周查看课程，首页展示今日课程。
+- **上课提醒**：基于 WorkManager 的课程提醒通知。
+- **节次时间自定义**：可修改每天各节课的起止时间。
+
+### 账本
+
+- 日常收支记录与分类统计。
+- **微信 / 支付宝账单导入**：识别 CSV 账单来源，自动解析、去重，预览确认后写入账本。
+- **人情账本**：记录随礼、收礼等人情往来。
+
+### 饮食与身体
+
+- 三餐记录，内置常见食物库与品牌食物库（`assets/`）。
+- 身体档案：身高、体重等基础信息。
+- AI 速记可直接生成饮食记录。
+
+### 番茄钟
+
+- **锁屏专注模式**：专注期间停留在全屏专注页，不可切到其他应用。
+- **小窗计时模式**：进入画中画小窗，专注的同时可以继续使用手机。
+- 后台计时与结束通知。
+
+### 天气
+
+- 基于 [Open-Meteo](https://open-meteo.com/) 的天气与预报数据。
+- 城市手动搜索选择，不采集手机定位。
+- AI 可结合天气主动提醒（带伞、降温等）。
+
+### 手账与日记
+
+- 日记与每日手账记录。
+- 小满日记：AI 视角的陪伴式日记。
+
+### 其他
+
+- **桌面小组件**：「小满今日」展示今日概览。
+- **应用锁**：密码保护，退到后台超过设定时间后自动重新上锁。
+- **备份与恢复**：ZIP 导出 / 导入，可定时自动备份。
+- 主题切换、运行日志、开发者选项。
+
+## 界面结构
+
+底部五个主入口：
+
+| 入口 | 内容 |
+| --- | --- |
+| 首页 | 今日概览：课程、待办、天气与快捷入口 |
+| 账本 | 收支记录、统计、账单导入、人情账本 |
+| 小满 | AI 对话、AI 速记、长期记忆、小满日记 |
+| 饮食 | 三餐记录、食物库、身体档案 |
+| 手账 | 日记与每日手账 |
+
+其他页面：课表、番茄钟、天气、设置（AI、备份、安全、主题、日志、关于）。
+
+## 技术架构
+
+```mermaid
+flowchart TD
+    UI["Jetpack Compose UI<br/>Navigation"] --> VM["ViewModel"]
+    VM --> Repo["Repository 层"]
+    Repo --> Room[("Room / SQLite<br/>账本 · 课表 · 记忆 · 聊天")]
+    Repo --> DS[("DataStore<br/>设置 · API Key")]
+    Repo --> Net["OkHttp"]
+    Net --> AI["OpenAI 兼容接口"]
+    Net --> Weather["Open-Meteo"]
+    Work["WorkManager<br/>上课提醒 · 主动消息 · 自动日记 · 自动备份"] --> Repo
+    Widget["桌面小组件"] --> Room
+```
 
 ## 技术栈
 
-- Kotlin / Jetpack Compose (Material 3)
-- Room、DataStore、WorkManager
-- OkHttp、kotlinx.serialization、Jsoup
+| 分类 | 技术 |
+| --- | --- |
+| 语言 | Kotlin 1.9.24 |
+| UI | Jetpack Compose（BOM 2024.06.00）、Material 3、Navigation Compose |
+| 本地存储 | Room 2.6.1、DataStore Preferences 1.1.1 |
+| 后台任务 | WorkManager 2.9.0 |
+| 网络 | OkHttp 4.12.0、kotlinx.serialization 1.6.3、Jsoup 1.17.2 |
+| 构建 | AGP 8.5.2、KSP、JDK 17 |
+| 兼容性 | minSdk 26（Android 8.0）、targetSdk / compileSdk 34 |
 
-## 构建
+## 项目结构
 
-环境要求：JDK 17、Android SDK 34。
+```
+Xiaoman/
+├── app/
+│   ├── build.gradle.kts
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── assets/                     # 食物库数据
+│       ├── java/com/xiaoman/campus/
+│       │   ├── MainActivity.kt
+│       │   ├── XiaomanApp.kt
+│       │   ├── data/                   # 数据层
+│       │   │   ├── ai/                 # AI 客户端、提示词、操作执行、主动消息
+│       │   │   ├── bill/               # 微信 / 支付宝 CSV 账单导入
+│       │   │   ├── db/                 # Room 数据库、DAO、实体
+│       │   │   ├── schedule/           # 教务解析、节次时间
+│       │   │   ├── pomodoro/           # 番茄钟状态管理
+│       │   │   ├── weather/            # Open-Meteo 天气
+│       │   │   ├── widget/             # 桌面小组件
+│       │   │   ├── work/               # WorkManager 定时任务
+│       │   │   └── ...                 # 账本、饮食、记忆、备份等仓库
+│       │   └── ui/                     # Compose 界面
+│       │       ├── home/ ledger/ food/ journal/
+│       │       ├── chat/ quick/ schedule/ focus/ weather/
+│       │       ├── settings/           # AI、备份、安全、主题、日志
+│       │       └── theme/
+│       └── res/                        # 图标、主题、小组件布局
+├── build.gradle.kts
+├── settings.gradle.kts
+└── gradle.properties
+```
 
-1. 在项目根目录创建 `local.properties`，写入本机 SDK 路径：
-   ```properties
-   sdk.dir=/path/to/Android/Sdk
+## 构建与运行
+
+环境要求：
+
+- Android Studio（推荐最新稳定版）
+- JDK 17
+- Android SDK 34
+
+步骤：
+
+1. 克隆仓库：
+
+   ```bash
+   git clone https://github.com/aisenrou/xiaoman-campus.git
    ```
-2. 使用 Android Studio 打开项目直接运行（未内置 Gradle Wrapper，Android Studio 会自动配置），或使用本机 Gradle 构建：
+
+2. 在项目根目录创建 `local.properties`，写入本机 SDK 路径：
+
+   ```properties
+   sdk.dir=C:/path/to/Android/Sdk
+   ```
+
+3. 用 Android Studio 打开项目并同步（项目未内置 Gradle Wrapper，Android Studio 会自动配置），或使用本机 Gradle 构建：
+
    ```bash
    gradle assembleDebug
    ```
 
-> AI 相关功能需要在应用「设置」中自行填写 API 地址、模型名称和 Key，仓库中不包含任何密钥。
+4. 产物位于 `app/build/outputs/apk/debug/`。
 
-## 版本
+> 出于仓库体积考虑，构建产物与 APK 不纳入版本管理。
 
-当前版本：v1.4.1
+## AI 接口配置
+
+进入「设置 → 小满 AI」填写：
+
+| 配置项 | 说明 |
+| --- | --- |
+| 接口地址 | 默认 `https://api.openai.com/v1`，可替换为任意 OpenAI 兼容服务 |
+| API Key | 仅保存在本机 DataStore 中 |
+| 模型 | 填写所使用服务的模型名称 |
+| 最大回复 token / 温度 | 控制回复长度与发散程度 |
+| 识图接口（可选） | 独立的 vision 接口地址与 Key |
+
+> 开启 AI 功能前，请确认对应服务的计费方式与隐私政策。
+
+## 数据与隐私
+
+- 账本、饮食、课表、身体档案、番茄钟、待办、长期记忆、聊天记录和小满日记默认仅存储在本机应用私有目录。
+- 应用只申请网络、通知、网络状态三个权限，不申请定位权限。
+- 天气城市由用户手动选择；图片仅在你开启识图后才会发送到所配置的接口。
+- 备份 ZIP 由你主动创建或按设置自动创建，保存在本机可访问目录。
+- 项目代码中不包含任何 API Key 或服务端密钥。
+
+## 常见问题
+
+**Q：打开后 AI 不说话？**
+A：需要先在「设置 → 小满 AI」中填写接口地址、模型和 API Key。
+
+**Q：换手机怎么迁移数据？**
+A：在旧手机「设置 → 备份」导出 ZIP，在新手机导入即可。
+
+**Q：账单导入支持哪些格式？**
+A：微信、支付宝导出的 CSV 账单。导入前会解析并去重，预览确认后才写入。
+
+**Q：为什么仓库里没有 APK？**
+A：构建产物不纳入版本管理，可按上文步骤自行构建安装。
+
+**Q：支持 iOS 吗？**
+A：目前仅支持 Android。
+
+## 参与贡献
+
+1. Fork 本仓库并新建分支，例如 `feat/xxx`。
+2. 保持现有代码风格，提交信息写清楚改动内容。
+3. 提交前本地构建通过，再发起 Pull Request。
+
+欢迎提交 Issue 反馈问题或建议。
+
+## 免责声明
+
+本项目为个人学习与校园生活辅助项目。AI 生成内容不代表开发者观点；使用第三方 AI 接口产生的费用与风险由使用者自行承担。请勿将本项目用于违法违规用途。
+
+## 开发者
+
+白洛 —— 小满的初衷是做一个能陪大学生过日子的本地朋友，而不是把用户数据变成产品。
+
+---
+
+当前版本：**v1.4.2**
