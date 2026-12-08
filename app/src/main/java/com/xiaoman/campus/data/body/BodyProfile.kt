@@ -34,6 +34,17 @@ data class BodyTargets(
     val hasProfile: Boolean = false
 )
 
+data class MicroTargets(
+    val calcium: Double = 800.0,
+    val iron: Double = 12.0,
+    val zinc: Double = 12.5,
+    val vc: Double = 100.0,
+    val va: Double = 800.0,
+    val vb1: Double = 1.4,
+    val vb2: Double = 1.4,
+    val potassium: Double = 2000.0
+)
+
 object BodyCalculator {
     fun profile(s: AppSettings): BodyProfile = BodyProfile(
         heightCm = s.heightCm,
@@ -44,6 +55,21 @@ object BodyCalculator {
     )
 
     fun targets(s: AppSettings): BodyTargets = targets(profile(s), s.calorieTarget)
+
+    fun microTargets(s: AppSettings): MicroTargets {
+        val female = s.gender == "female"
+        val older = s.age >= 50
+        return MicroTargets(
+            calcium = if (older) 1200.0 else 1000.0,
+            iron = if (female) 18.0 else 12.0,
+            zinc = if (female) 7.5 else 12.5,
+            vc = 100.0,
+            va = if (female) 700.0 else 800.0,
+            vb1 = if (female) 1.2 else 1.4,
+            vb2 = if (female) 1.2 else 1.4,
+            potassium = 2000.0
+        )
+    }
 
     fun targets(profile: BodyProfile, fallbackKcal: Double = 2000.0): BodyTargets {
         if (!profile.hasBody) {

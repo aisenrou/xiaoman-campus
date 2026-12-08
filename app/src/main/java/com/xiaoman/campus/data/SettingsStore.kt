@@ -78,6 +78,7 @@ data class AppSettings(
     val memoryLevel: String = "summary", // full / summary / digest
     val maxMode: Boolean = false,
     val classReminderEnabled: Boolean = false,
+    val notificationLedgerEnabled: Boolean = false,
     val lastClassNotice: String = "",
     val heightCm: Double = 0.0,
     val weightKg: Double = 0.0,
@@ -85,6 +86,7 @@ data class AppSettings(
     val gender: String = "male",
     val activityLevel: String = "moderate",
     val sectionTimes: String = "",
+    val specialPeriods: String = "",
     val uiTheme: String = "warm",
     val aiAvatarPath: String = "",
     val visionEnabled: Boolean = false,
@@ -159,6 +161,7 @@ object SK {
     val MEMORY_LEVEL = stringPreferencesKey("memory_level")
     val MAX_MODE = booleanPreferencesKey("max_mode")
     val CLASS_REMINDER = booleanPreferencesKey("class_reminder")
+    val NOTIFICATION_LEDGER = booleanPreferencesKey("notification_ledger")
     val LAST_CLASS_NOTICE = stringPreferencesKey("last_class_notice")
     val HEIGHT_CM = doublePreferencesKey("height_cm")
     val WEIGHT_KG = doublePreferencesKey("weight_kg")
@@ -166,6 +169,7 @@ object SK {
     val GENDER = stringPreferencesKey("gender")
     val ACTIVITY_LEVEL = stringPreferencesKey("activity_level")
     val SECTION_TIMES = stringPreferencesKey("section_times")
+    val SPECIAL_PERIODS = stringPreferencesKey("special_periods")
     val UI_THEME = stringPreferencesKey("ui_theme")
     val AI_AVATAR_PATH = stringPreferencesKey("ai_avatar_path")
     val VISION_ENABLED = booleanPreferencesKey("vision_enabled")
@@ -191,6 +195,27 @@ class SettingsStore(private val context: Context) {
         .map { it.toSettings() }
 
     suspend fun current(): AppSettings = flow.first()
+
+    /**
+     * 1.4.2 之前没有 onboarding 标记：
+     * 已有 firstOpen 的是老用户，直接跳过引导；全新安装则进入分步引导。
+     */
+    suspend fun prepareOnboardingFlag() {
+        context.dataStore.edit { p ->
+            if (p[SK.ONBOARDED] == null) {
+                // 老版本可能没写过 FIRST_OPEN，用其它已有设置判断是不是老用户。
+                val hasHistory = (p[SK.FIRST_OPEN] ?: 0L) > 0L ||
+                    p[SK.USER_NICKNAME] != null || p[SK.AI_NICKNAME] != null ||
+                    p[SK.AI_API_KEY] != null || p[SK.SEMESTER_START] != null ||
+                    p[SK.MONTH_ALLOWANCE] != null || p[SK.UI_THEME] != null ||
+                    p[SK.CALORIE_TARGET] != null || p[SK.WEATHER_CITY] != null
+                p[SK.ONBOARDED] = hasHistory
+            }
+            if ((p[SK.FIRST_OPEN] ?: 0L) == 0L) {
+                p[SK.FIRST_OPEN] = System.currentTimeMillis()
+            }
+        }
+    }
 
     suspend fun edit(block: (MutablePreferences) -> Unit) {
         context.dataStore.edit { block(it) }
@@ -280,6 +305,7 @@ class SettingsStore(private val context: Context) {
             },
             maxMode = this[SK.MAX_MODE] ?: false,
             classReminderEnabled = this[SK.CLASS_REMINDER] ?: false,
+            notificationLedgerEnabled = this[SK.NOTIFICATION_LEDGER] ?: false,
             lastClassNotice = this[SK.LAST_CLASS_NOTICE] ?: "",
             heightCm = this[SK.HEIGHT_CM] ?: 0.0,
             weightKg = this[SK.WEIGHT_KG] ?: 0.0,
@@ -287,6 +313,7 @@ class SettingsStore(private val context: Context) {
             gender = this[SK.GENDER] ?: "male",
             activityLevel = this[SK.ACTIVITY_LEVEL] ?: "moderate",
             sectionTimes = this[SK.SECTION_TIMES] ?: "",
+            specialPeriods = this[SK.SPECIAL_PERIODS] ?: "",
             uiTheme = (this[SK.UI_THEME] ?: "warm").let {
                 if (it in setOf("warm", "mist", "night")) it else "warm"
             },

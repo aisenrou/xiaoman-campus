@@ -127,6 +127,11 @@ fun ChatScreen(
             val bos = ByteArrayOutputStream()
             scaled.compress(Bitmap.CompressFormat.JPEG, 82, bos)
             val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+            // 顺手存一份到本地，写日记时可以直接从小满聊天图片里挑。
+            runCatching {
+                val dir = java.io.File(context.filesDir, "chat_images").apply { mkdirs() }
+                java.io.File(dir, "chat_${System.currentTimeMillis()}.jpg").writeBytes(bos.toByteArray())
+            }
             pickedBitmap = scaled
             pickedDataUrl = dataUrl
         }.onFailure {

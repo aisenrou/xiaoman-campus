@@ -66,7 +66,7 @@ fun DeveloperScreen(container: AppContainer, onBack: () -> Unit, onOpenLogs: () 
         item {
             XiaomanCard(background = XColor.PineSoft.copy(alpha = 0.4f), borderColor = XColor.Pine.copy(alpha = 0.18f)) {
                 Text("作者与投稿", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
-                Text("开发者：白洛 · 本软件投稿 TRAE 高校大赛", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+                Text("开发者：senrou · 本软件投稿 TRAE 高校大赛", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
                 Text("投稿人：@senrou · 抖音号：senrou · GitHub：aisenrou", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
             }
         }

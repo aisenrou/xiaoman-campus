@@ -198,6 +198,37 @@ val INCOME_CATEGORIES = listOf(
     "赈灾粮", "兼职", "奖学金", "红包", "退款", "其他"
 )
 
+data class LedgerCategoryGroup(val name: String, val emoji: String, val children: List<String>)
+
+val EXPENSE_CATEGORY_GROUPS = listOf(
+    LedgerCategoryGroup("餐饮", "🍚", listOf("早餐", "午餐", "晚餐", "夜宵", "奶茶", "零食", "食堂", "外卖", "其他")),
+    LedgerCategoryGroup("购物", "🛍️", listOf("日用", "服饰", "美妆", "数码", "网购", "其他")),
+    LedgerCategoryGroup("娱乐", "🎮", listOf("游戏", "电影", "聚会", "旅行", "会员", "其他")),
+    LedgerCategoryGroup("学习", "📚", listOf("书籍", "文具", "课程", "打印", "其他")),
+    LedgerCategoryGroup("交通", "🚌", listOf("公交地铁", "打车", "火车", "共享单车", "其他")),
+    LedgerCategoryGroup("住宿", "🏠", listOf("房租", "水电", "宿舍用品", "其他")),
+    LedgerCategoryGroup("通讯", "📱", listOf("话费", "流量", "宽带", "其他")),
+    LedgerCategoryGroup("医疗", "💊", listOf("药品", "门诊", "体检", "其他")),
+    LedgerCategoryGroup("人情", "🎁", listOf("红包", "礼物", "随礼", "AA", "其他")),
+    LedgerCategoryGroup("其他", "🧾", listOf("其他"))
+)
+
+val INCOME_CATEGORY_GROUPS = listOf(
+    LedgerCategoryGroup("赈灾粮", "🍚", listOf("赈灾粮")),
+    LedgerCategoryGroup("兼职", "💼", listOf("兼职")),
+    LedgerCategoryGroup("奖学金", "🏆", listOf("奖学金")),
+    LedgerCategoryGroup("红包", "🧧", listOf("红包")),
+    LedgerCategoryGroup("退款", "↩️", listOf("退款")),
+    LedgerCategoryGroup("其他", "🧾", listOf("其他"))
+)
+
+fun ledgerGroupOf(category: String): String =
+    category.substringBefore(" / ").substringBefore("·").ifBlank { category }
+
+fun ledgerChildOf(category: String): String =
+    category.substringAfter(" / ", category).substringAfter("·", category)
+
+
 val DEFAULT_ACCOUNTS = listOf("微信", "支付宝", "银行卡", "现金", "校园卡")
 
 val MOODS = listOf(

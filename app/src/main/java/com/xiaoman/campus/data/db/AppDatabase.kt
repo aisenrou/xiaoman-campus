@@ -25,9 +25,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         XiaomanDiaryEntity::class,
         BodyMetricEntity::class,
         SupplementLogEntity::class,
-        SocialLedgerEntity::class
+        SocialLedgerEntity::class,
+        AutoLedgerCandidateEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -48,6 +49,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bodyMetricDao(): BodyMetricDao
     abstract fun supplementLogDao(): SupplementLogDao
     abstract fun socialLedgerDao(): SocialLedgerDao
+    abstract fun autoLedgerDao(): AutoLedgerDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
@@ -206,9 +208,34 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `notes` ADD COLUMN `images` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `todos` ADD COLUMN `images` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `diaries` ADD COLUMN `images` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `auto_ledger_candidates` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `packageName` TEXT NOT NULL,
+                        `appName` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `text` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `direction` TEXT NOT NULL,
+                        `time` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `externalKey` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "xiaoman.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration()
                 .build().also { instance = it }
         }

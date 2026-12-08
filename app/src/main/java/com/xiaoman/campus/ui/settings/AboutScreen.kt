@@ -15,6 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,11 +58,11 @@ private val privacyPolicy = """
 6. 备份：备份 ZIP 由您主动创建或按设置自动创建，保存在本机可访问目录。您可以将它带走、删除或另行保管。
 7. 删除：您可以在对应页面删除账本、饮食、课表、记忆、日记等数据，也可以在系统设置中清除应用数据。卸载应用会删除应用私有目录内的数据。
 8. 第三方接口：您选择的 AI 服务可能有自己的隐私政策。小满无法控制第三方接口如何存储或使用请求内容，请在配置前阅读对应服务条款。
-9. 开发者：白洛。小满的初衷是做一个能陪大学生过日子的本地朋友，而不是把用户数据变成产品。
+9. 开发者：senrou。小满的初衷是做一个能陪大学生过日子的本地朋友，而不是把用户数据变成产品。
 """.trimIndent()
 
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, onOpenThanks: () -> Unit, onOpenChangelog: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
@@ -83,7 +86,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     Spacer(Modifier.padding(horizontal = 7.dp))
                     Column {
                         Text("小满", style = MaterialTheme.typography.headlineSmall, color = XColor.Ink, fontWeight = FontWeight.SemiBold)
-                        Text("开发者：白洛 · 投稿人 @senrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+                        Text("开发者：senrou · 投稿人 @senrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
                         Text("一个给大学生用的本地生活 App", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
                     }
                 }
@@ -96,29 +99,70 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
         item {
-            XiaomanCard(background = XColor.PineSoft.copy(alpha = 0.42f), borderColor = XColor.Pine.copy(alpha = 0.2f)) {
-                Text("投稿信息", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
-                Spacer(Modifier.height(5.dp))
-                Text("本软件投稿 TRAE 高校大赛", style = MaterialTheme.typography.bodySmall, color = XColor.Ink, fontWeight = FontWeight.SemiBold)
-                Text("投稿人：@senrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
-                Text("抖音号：senrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
-                Text("GitHub：aisenrou", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                XiaomanCard(
+                    modifier = Modifier.weight(1f),
+                    background = XColor.PineSoft.copy(alpha = 0.42f),
+                    borderColor = XColor.Pine.copy(alpha = 0.2f),
+                    padding = PaddingValues(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Code, contentDescription = null, tint = XColor.Pine, modifier = Modifier.padding(end = 5.dp))
+                        Text("投稿信息", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text("本软件投稿 TRAE 高校大赛", style = MaterialTheme.typography.labelMedium, color = XColor.Ink, fontWeight = FontWeight.SemiBold)
+                    Text("投稿人：@senrou", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                    Text("抖音：senrou", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                    Text("GitHub：aisenrou", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                }
+                XiaomanCard(
+                    modifier = Modifier.weight(1f),
+                    background = XColor.WheatSoft.copy(alpha = 0.5f),
+                    borderColor = XColor.Wheat.copy(alpha = 0.25f),
+                    padding = PaddingValues(14.dp),
+                    onClick = onOpenThanks
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = XColor.Berry, modifier = Modifier.padding(end = 5.dp))
+                        Text("致谢名单", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text("hy:五彩星空", style = MaterialTheme.typography.labelMedium, color = XColor.Ink, fontWeight = FontWeight.SemiBold)
+                    Text("感谢认真提出意见的人", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                    Text("查看更多 →", style = MaterialTheme.typography.labelSmall, color = XColor.WheatDeep)
+                }
             }
         }
         item {
-            XiaomanCard {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { uriHandler.openUri(GITHUB_URL) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("开源地址", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
-                        Spacer(Modifier.height(3.dp))
-                        Text(GITHUB_URL, style = MaterialTheme.typography.bodySmall, color = XColor.Pine)
+            XiaomanCard(
+                onClick = { uriHandler.openUri(GITHUB_URL) },
+                background = XColor.PineSoft.copy(alpha = 0.3f),
+                borderColor = XColor.Pine.copy(alpha = 0.16f)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = XColor.Surface) {
+                        Icon(Icons.Rounded.Code, contentDescription = null, tint = XColor.Pine, modifier = Modifier.padding(10.dp))
                     }
-                    Text("前往", style = MaterialTheme.typography.labelMedium, color = XColor.Pine)
+                    Spacer(Modifier.padding(horizontal = 6.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("GitHub 项目", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
+                        Text(GITHUB_URL.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                    }
+                    Text("打开", style = MaterialTheme.typography.labelMedium, color = XColor.Pine)
+                }
+            }
+        }
+        item {
+            XiaomanCard(onClick = onOpenChangelog) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.History, contentDescription = null, tint = XColor.WheatDeep)
+                    Spacer(Modifier.padding(horizontal = 5.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("开发日志", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
+                        Text("从 1.0.0 到 1.4.2，每一次改动都记在这里", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                    }
+                    Text("查看", style = MaterialTheme.typography.labelMedium, color = XColor.WheatDeep)
                 }
             }
         }

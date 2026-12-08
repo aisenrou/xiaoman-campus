@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.xiaoman.campus.data.db.AppDatabase
+import com.xiaoman.campus.data.db.AutoLedgerCandidateEntity
 import com.xiaoman.campus.data.db.ChatActionEntity
 import com.xiaoman.campus.data.db.ChatMessageEntity
 import com.xiaoman.campus.data.db.CourseEntity
@@ -83,12 +84,14 @@ data class BackupSettings(
     val memoryLevel: String = "summary",
     val maxMode: Boolean = false,
     val classReminderEnabled: Boolean = false,
+    val notificationLedgerEnabled: Boolean = false,
     val heightCm: Double = 0.0,
     val weightKg: Double = 0.0,
     val age: Int = 0,
     val gender: String = "male",
     val activityLevel: String = "moderate",
     val sectionTimes: String = "",
+    val specialPeriods: String = "",
     val uiTheme: String = "warm",
     val visionEnabled: Boolean = false,
     val visionUseMain: Boolean = true,
@@ -123,6 +126,7 @@ data class BackupPayload(
     val bodyMetrics: List<BodyMetricEntity> = emptyList(),
     val supplementLogs: List<SupplementLogEntity> = emptyList(),
     val socialLedger: List<SocialLedgerEntity> = emptyList(),
+    val autoLedgerCandidates: List<AutoLedgerCandidateEntity> = emptyList(),
     val settings: BackupSettings? = null
 )
 
@@ -176,6 +180,7 @@ class BackupManager(
             val bodyMetrics = db.bodyMetricDao().getAll()
             val supplementLogs = db.supplementLogDao().getAll()
             val socialLedger = db.socialLedgerDao().getAll()
+            val autoLedgerCandidates = db.autoLedgerDao().getAll()
             val payload = BackupPayload(
                 transactions = transactions, notes = notes, diaries = diaries, customFoods = customFoods,
                 meals = meals, courses = courses, chatMessages = chats, waterLogs = waters,
@@ -183,6 +188,7 @@ class BackupManager(
                 todos = todos, memories = memories, chatActions = chatActions,
                 xiaomanDiaries = xiaomanDiaries,
                 bodyMetrics = bodyMetrics, supplementLogs = supplementLogs, socialLedger = socialLedger,
+                autoLedgerCandidates = autoLedgerCandidates,
                 settings = BackupSettings(
                     userNickname = settings.userNickname,
                     aiNickname = settings.aiNickname,
@@ -228,12 +234,14 @@ class BackupManager(
                     memoryLevel = settings.memoryLevel,
                     maxMode = settings.maxMode,
                     classReminderEnabled = settings.classReminderEnabled,
+                    notificationLedgerEnabled = settings.notificationLedgerEnabled,
                     heightCm = settings.heightCm,
                     weightKg = settings.weightKg,
                     age = settings.age,
                     gender = settings.gender,
                     activityLevel = settings.activityLevel,
                     sectionTimes = settings.sectionTimes,
+                    specialPeriods = settings.specialPeriods,
                     uiTheme = settings.uiTheme,
                     visionEnabled = settings.visionEnabled,
                     visionUseMain = settings.visionUseMain,
@@ -339,6 +347,7 @@ class BackupManager(
             db.bodyMetricDao().clear()
             db.supplementLogDao().clear()
             db.socialLedgerDao().clear()
+            db.autoLedgerDao().clear()
             db.transactionDao().insertAll(payload.transactions)
             db.noteDao().insertAll(payload.notes)
             db.diaryDao().insertAll(payload.diaries)
@@ -356,6 +365,7 @@ class BackupManager(
             db.bodyMetricDao().insertAll(payload.bodyMetrics)
             db.supplementLogDao().insertAll(payload.supplementLogs)
             db.socialLedgerDao().insertAll(payload.socialLedger)
+            db.autoLedgerDao().insertAll(payload.autoLedgerCandidates)
         }
         var settingsRestored = false
         payload.settings?.let { s ->
@@ -411,6 +421,8 @@ class BackupManager(
             p[SK.CHAT_CONTEXT] = s.chatContextEnabled
             p[SK.AI_SYSTEM_EXTRA] = s.aiSystemExtra
             if (s.firstOpen > 0) p[SK.FIRST_OPEN] = s.firstOpen
+            // 能导入备份说明已经用过小满，不再走首次引导。
+            p[SK.ONBOARDED] = true
             s.aiApiKey?.let { p[SK.AI_API_KEY] = it }
             s.aiCustomHeaders?.let { p[SK.AI_CUSTOM_HEADERS] = it }
             p[SK.POMODORO_FOCUS_MIN] = s.pomodoroFocusMinutes
@@ -425,12 +437,14 @@ class BackupManager(
             p[SK.MEMORY_LEVEL] = s.memoryLevel
             p[SK.MAX_MODE] = s.maxMode
             p[SK.CLASS_REMINDER] = s.classReminderEnabled
+            p[SK.NOTIFICATION_LEDGER] = s.notificationLedgerEnabled
             p[SK.HEIGHT_CM] = s.heightCm
             p[SK.WEIGHT_KG] = s.weightKg
             p[SK.AGE] = s.age
             p[SK.GENDER] = s.gender
             p[SK.ACTIVITY_LEVEL] = s.activityLevel
             p[SK.SECTION_TIMES] = s.sectionTimes
+            p[SK.SPECIAL_PERIODS] = s.specialPeriods
             p[SK.UI_THEME] = s.uiTheme
             p[SK.VISION_ENABLED] = s.visionEnabled
             p[SK.VISION_USE_MAIN] = s.visionUseMain

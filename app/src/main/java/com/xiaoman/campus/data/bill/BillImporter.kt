@@ -28,7 +28,11 @@ object BillImporter {
         DateTimeFormatter.ofPattern("yyyy/M/d HH:mm:ss"),
         DateTimeFormatter.ofPattern("yyyy/M/d HH:mm"),
         DateTimeFormatter.ofPattern("yyyy-M-d HH:mm:ss"),
-        DateTimeFormatter.ofPattern("yyyy-M-d HH:mm")
+        DateTimeFormatter.ofPattern("yyyy-M-d HH:mm"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd"),
+        DateTimeFormatter.ofPattern("yyyy/M/d"),
+        DateTimeFormatter.ofPattern("yyyy-M-d"),
+        DateTimeFormatter.ofPattern("yyyy年M月d日")
     )
 
     fun parse(bytes: ByteArray, fileName: String = ""): BillParseResult {
@@ -64,27 +68,33 @@ object BillImporter {
         val rows = parseCsv(text, delimiter)
         if (rows.isEmpty()) return BillParseResult(source, emptyList(), listOf("没有读到表格行"))
         val headerIndex = rows.indexOfFirst { row ->
-            val joined = row.joinToString("|")
-            (joined.contains("交易时间") || joined.contains("交易创建时间") || joined.contains("付款时间")) &&
-                joined.contains("金额")
+            val joined = row.joinToString("|").lowercase(Locale.CHINA)
+            val hasAmount = joined.contains("金额") || joined.contains("amount") || joined.contains("money")
+            val hasTime = joined.contains("时间") || joined.contains("日期") ||
+                joined.contains("date") || joined.contains("time")
+            hasAmount && hasTime
         }
         if (headerIndex < 0) {
-            return BillParseResult(source, emptyList(), listOf("没找到微信/支付宝账单表头，请确认导出的是 CSV 账单"))
+            return BillParseResult(
+                source, emptyList(),
+                listOf("没找到账单表头。请选择微信/支付宝或常见记账 App 导出的 CSV，表头至少需要金额和时间/日期")
+            )
         }
         val header = rows[headerIndex].map { normalizeHeader(it) }
-        fun col(vararg keys: String): Int = header.indexOfFirst { h -> keys.any { h.contains(it) } }
-        val timeCol = col("交易时间", "交易创建时间", "付款时间")
-        val directionCol = col("收/支", "收支")
-        val amountCol = col("金额")
-        val merchantCol = col("交易对方", "对方")
-        val productCol = col("商品名称", "商品")
-        val typeCol = col("交易类型", "类型")
-        val statusCol = col("当前状态", "交易状态", "资金状态")
-        val tradeNoCol = col("交易单号", "交易号")
-        val methodCol = col("支付方式")
-        val remarkCol = col("备注")
-        if (directionCol < 0 || amountCol < 0) {
-            return BillParseResult(source, emptyList(), listOf("账单缺少「收/支」或「金额」列"))
+        fun col(vararg keys: String): Int = header.indexOfFirst { h -> keys.any { h.contains(it.lowercase(Locale.CHINA)) } }
+        val timeCol = col("交易时间", "交易创建时间", "付款时间", "记账时间", "时间", "日期", "date", "time")
+        val directionCol = col("收/支", "收支", "收支类型", "方向", "type")
+        val amountCol = col("交易金额", "金额", "amount", "money")
+        val merchantCol = col("交易对方", "对方", "商户", "商家", "merchant")
+        val productCol = col("商品名称", "商品", "说明", "description")
+        val typeCol = col("交易类型", "类型", "category")
+        val categoryCol = col("分类", "category", "类别")
+        val statusCol = col("当前状态", "交易状态", "资金状态", "状态", "status")
+        val tradeNoCol = col("交易单号", "交易号", "订单号", "order")
+        val methodCol = col("支付方式", "账户", "account", "钱包")
+        val remarkCol = col("备注", "note", "memo")
+        if (amountCol < 0) {
+            return BillParseResult(source, emptyList(), listOf("账单缺少金额列"))
         }
         val warnings = mutableListOf<String>()
         val result = mutableListOf<TransactionEntity>()
@@ -104,15 +114,21 @@ object BillImporter {
                 skipped++
                 return@forEach
             }
-            val directionRaw = row.getOrNull(directionCol).orEmpty()
-            val status = row.getOrNull(statusCol).orEmpty()
+            val directionRaw = if (directionCol >= 0) row.getOrNull(directionCol).orEmpty() else ""
+            val status = if (statusCol >= 0) row.getOrNull(statusCol).orEmpty() else ""
             val direction = when {
-                directionRaw.contains("收入") -> "income"
-                directionRaw.contains("支出") -> "expense"
-                else -> {
+                directionRaw.contains("收入") || directionRaw.contains("收款") ||
+                    directionRaw.contains("入账") || directionRaw.equals("income", true) -> "income"
+                directionRaw.contains("支出") || directionRaw.contains("付款") ||
+                    directionRaw.contains("出账") || directionRaw.equals("expense", true) -> "expense"
+                amountText.trim().startsWith("+") -> "income"
+                amountText.trim().startsWith("-") -> "expense"
+                // 通用记账 App 往往没有收/支列，默认按支出导入，用户可以再改。
+                directionCol >= 0 -> {
                     skipped++
                     return@forEach
                 }
+                else -> "expense"
             }
             if (status.contains("关闭") || status.contains("失败") ||
                 status.contains("已全额退款") || status.contains("退款成功")
@@ -129,6 +145,7 @@ object BillImporter {
             val merchant = row.getOrNull(merchantCol).orEmpty().trim()
             val product = row.getOrNull(productCol).orEmpty().trim()
             val tradeType = row.getOrNull(typeCol).orEmpty().trim()
+            val importedCategory = row.getOrNull(categoryCol).orEmpty().trim()
             val remark = row.getOrNull(remarkCol).orEmpty().trim()
             val method = row.getOrNull(methodCol).orEmpty().trim()
             val tradeNo = row.getOrNull(tradeNoCol).orEmpty().trim()
@@ -147,8 +164,12 @@ object BillImporter {
                 skipped++
                 return@forEach
             }
-            val category = inferCategory("$merchant $product $tradeType $remark", direction)
-            val account = if (method.contains("零钱")) source else source
+            val category = if (importedCategory.isNotBlank()) {
+                normalizeImportedCategory(importedCategory, direction)
+            } else {
+                inferCategory("$merchant $product $tradeType $remark", direction)
+            }
+            val account = if (method.isNotBlank()) method.take(20) else source
             result.add(
                 TransactionEntity(
                     type = direction,
@@ -171,6 +192,25 @@ object BillImporter {
     }
 
     private fun noteIsEmpty(builder: StringBuilder) = builder.isEmpty()
+
+    private fun normalizeImportedCategory(raw: String, direction: String): String {
+        val text = raw.trim()
+        if (text.isBlank()) return if (direction == "income") "其他" else "其他"
+        if (text.contains(" / ")) return text.take(24)
+        val groups = listOf(
+            "餐饮" to listOf("吃", "饭", "餐", "外卖", "奶茶", "咖啡", "零食", "水果", "食堂"),
+            "购物" to listOf("购物", "淘宝", "京东", "拼多多", "日用", "服饰", "美妆", "数码"),
+            "娱乐" to listOf("娱乐", "游戏", "电影", "KTV", "聚会", "旅行", "会员"),
+            "学习" to listOf("学习", "书", "文具", "课程", "打印", "教育"),
+            "交通" to listOf("交通", "公交", "地铁", "打车", "火车", "单车", "加油"),
+            "住宿" to listOf("住宿", "房租", "水电", "宿舍"),
+            "医疗" to listOf("医疗", "药", "医院", "门诊", "体检"),
+            "通讯" to listOf("通讯", "话费", "流量", "宽带")
+        )
+        val group = groups.firstOrNull { (_, keys) -> keys.any { text.contains(it, true) } }?.first
+            ?: if (direction == "income") "其他" else "其他"
+        return "$group / ${text.take(10)}"
+    }
 
     private fun decode(bytes: ByteArray): String {
         var data = bytes

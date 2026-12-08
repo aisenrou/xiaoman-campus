@@ -4,8 +4,14 @@
 )
 package com.xiaoman.campus.ui.journal
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,6 +69,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -410,6 +418,13 @@ private fun TodoEditor(
     var courseName by remember { mutableStateOf(initial?.courseName.orEmpty()) }
     var priority by remember { mutableStateOf(initial?.priority ?: "normal") }
     var showDatePicker by remember { mutableStateOf(false) }
+    var images by remember { mutableStateOf(initial?.images?.split(",")?.filter { it.isNotBlank() } ?: emptyList()) }
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            copyJournalImage(context, uri)?.let { images = images + it }
+        }
+    }
 
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -459,6 +474,26 @@ private fun TodoEditor(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("图片", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary)
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        onClick = { imagePicker.launch("image/*") },
+                        shape = RoundedCornerShape(10.dp),
+                        color = XColor.PineSoft
+                    ) {
+                        Text("添加图片", style = MaterialTheme.typography.labelMedium, color = XColor.PineDeep, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("${images.size} 张", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
+                }
+                if (images.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        images.forEach { path ->
+                            JournalImageThumb(path) { images = images - path }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("重要程度", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary, modifier = Modifier.weight(1f))
                     listOf("normal" to "普通", "high" to "重要").forEach { (value, label) ->
                         Surface(
@@ -486,6 +521,7 @@ private fun TodoEditor(
                             dueDate = dueDate.trim(),
                             courseName = courseName.trim(),
                             priority = priority,
+                            images = images.joinToString(","),
                             done = initial?.done ?: false,
                             source = initial?.source ?: "manual",
                             createdAt = initial?.createdAt ?: System.currentTimeMillis(),
@@ -799,10 +835,18 @@ private fun DiaryEditor(
     var mood by remember { mutableStateOf(initial?.mood ?: "平静") }
     var weather by remember { mutableStateOf(initial?.weather ?: "晴") }
     var tags by remember { mutableStateOf(initial?.tags ?: "") }
+    var images by remember { mutableStateOf(initial?.images?.split(",")?.filter { it.isNotBlank() } ?: emptyList()) }
     var pinned by remember { mutableStateOf(initial?.pinned ?: false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showChatImages by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            copyJournalImage(context, uri)?.let { images = images + it }
+        }
+    }
     val dateObj = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
 
     fun build(): DiaryEntity = DiaryEntity(
@@ -813,6 +857,7 @@ private fun DiaryEditor(
         mood = mood,
         weather = weather,
         tags = tags.trim(),
+        images = images.joinToString(","),
         pinned = pinned,
         createdAt = initial?.createdAt ?: System.currentTimeMillis(),
         updatedAt = System.currentTimeMillis()
@@ -820,7 +865,7 @@ private fun DiaryEditor(
 
     fun saveAndClose() {
         val d = build()
-        if (d.title.isBlank() && d.content.isBlank() && initial == null) {
+        if (d.title.isBlank() && d.content.isBlank() && d.images.isBlank() && initial == null) {
             onDismiss()
         } else {
             onSave(d)
@@ -966,6 +1011,36 @@ private fun DiaryEditor(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("图片", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary)
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        onClick = { imagePicker.launch("image/*") },
+                        shape = RoundedCornerShape(10.dp),
+                        color = XColor.PineSoft
+                    ) {
+                        Text("添加图片", style = MaterialTheme.typography.labelMedium, color = XColor.PineDeep, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = { showChatImages = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = XColor.WheatSoft
+                    ) {
+                        Text("从聊天选图", style = MaterialTheme.typography.labelMedium, color = XColor.WheatDeep, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("${images.size} 张", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
+                }
+                if (images.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        images.forEach { path ->
+                            JournalImageThumb(path) { images = images - path }
+                        }
+                    }
+                }
                 if (initial != null) {
                     Spacer(Modifier.height(16.dp))
                     TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth()) {
@@ -1006,6 +1081,59 @@ private fun DiaryEditor(
                 }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("算了") } }
+        )
+    }
+    if (showChatImages) {
+        val chatImages = remember {
+            java.io.File(context.filesDir, "chat_images").listFiles()
+                ?.filter { it.isFile }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(24)
+                ?.map { it.absolutePath }
+                ?: emptyList()
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showChatImages = false },
+            title = { Text("从聊天图片里选") },
+            text = {
+                if (chatImages.isEmpty()) {
+                    Text(
+                        "还没有和小满发过图片。去聊天里发一张，再回来就能选了。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = XColor.InkSecondary
+                    )
+                } else {
+                    FlowRow(
+                        Modifier.height(300.dp).verticalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        chatImages.forEach { path ->
+                            val bmp = remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+                            Box(
+                                Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(XColor.Line.copy(alpha = 0.25f))
+                                    .clickable {
+                                        if (path !in images) images = images + path
+                                        showChatImages = false
+                                    }
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "聊天图片",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showChatImages = false }) { Text("关闭") } }
         )
     }
 }
@@ -1135,6 +1263,48 @@ private fun NoteEditor(
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("算了") } }
         )
+    }
+}
+
+/** 把用户选择的图片复制到应用私有目录，返回本地路径。 */
+private fun copyJournalImage(context: Context, uri: Uri): String? = runCatching {
+    val dir = java.io.File(context.filesDir, "journal_images").apply { mkdirs() }
+    val file = java.io.File(dir, "img_${System.currentTimeMillis()}_${uri.hashCode()}.jpg")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        file.outputStream().use { output -> input.copyTo(output) }
+    } ?: return null
+    file.absolutePath
+}.getOrNull()
+
+@Composable
+private fun JournalImageThumb(path: String, onRemove: () -> Unit) {
+    val bitmap = remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+    Box(
+        Modifier
+            .size(72.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(XColor.Line.copy(alpha = 0.25f))
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "图片",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(3.dp)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "移除图片", tint = Color.White, modifier = Modifier.size(12.dp))
+        }
     }
 }
 

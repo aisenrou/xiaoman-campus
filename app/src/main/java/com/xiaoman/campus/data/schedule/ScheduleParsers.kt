@@ -40,6 +40,8 @@ data class ScheduleParseResult(
 
 data class SectionTime(val index: Int, val label: String, val start: String, val end: String)
 
+data class SpecialPeriod(val label: String, val start: String, val end: String)
+
 object SectionTimes {
     val defaultSections = listOf(
         SectionTime(1, "第1节", "08:00", "08:45"),
@@ -59,19 +61,51 @@ object SectionTimes {
     private var custom by androidx.compose.runtime.mutableStateOf(defaultSections)
     val sections: List<SectionTime> get() = custom
 
+    /** 早自习、午休、晚自习等非课程时段。 */
+    val defaultSpecialPeriods = listOf(
+        SpecialPeriod("早自习", "07:20", "07:50"),
+        SpecialPeriod("午休", "12:00", "13:40"),
+        SpecialPeriod("晚自习", "19:00", "21:00")
+    )
+    private var specialCustom by androidx.compose.runtime.mutableStateOf<List<SpecialPeriod>>(emptyList())
+    val specialPeriods: List<SpecialPeriod> get() = specialCustom
+
     fun configure(raw: String) {
         val parsed = parse(raw)
         if (parsed.isNotEmpty()) custom = parsed
     }
 
+    fun configureSpecial(raw: String) {
+        specialCustom = parseSpecial(raw)
+    }
+
+    fun parseSpecial(raw: String): List<SpecialPeriod> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split('|').mapNotNull { piece ->
+            val parts = piece.split('=')
+            if (parts.size != 2) return@mapNotNull null
+            val label = parts[0].trim()
+            val range = parts[1].trim().split('-', '~').map { it.trim() }
+            val start = range.getOrNull(0).orEmpty()
+            val end = range.getOrNull(1).orEmpty()
+            if (label.isBlank() || !validTime(start) || !validTime(end)) null
+            else SpecialPeriod(label, start, end)
+        }
+    }
+
+    fun serializeSpecial(list: List<SpecialPeriod>): String =
+        list.joinToString("|") { "${it.label}=${it.start}-${it.end}" }
+
     fun reset() {
         custom = defaultSections
+        specialCustom = emptyList()
     }
 
     fun parse(raw: String): List<SectionTime> {
         if (raw.isBlank()) return emptyList()
         val parts = raw.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }
-        if (parts.size != 12) return emptyList()
+        // 支持不同学校：每天 6~16 节都可以自定义。
+        if (parts.size !in 6..16) return emptyList()
         val result = parts.mapIndexed { index, piece ->
             val pair = piece.split('-', '~').map { it.trim() }
             val start = pair.getOrNull(0).orEmpty()

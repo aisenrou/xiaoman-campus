@@ -303,6 +303,33 @@ interface MemoryDao {
 }
 
 @Dao
+interface AutoLedgerDao {
+    @Query("SELECT * FROM auto_ledger_candidates WHERE status = 'pending' ORDER BY time DESC")
+    fun observePending(): Flow<List<AutoLedgerCandidateEntity>>
+
+    @Query("SELECT * FROM auto_ledger_candidates ORDER BY time DESC")
+    suspend fun getAll(): List<AutoLedgerCandidateEntity>
+
+    @Query("SELECT * FROM auto_ledger_candidates WHERE status = 'pending' ORDER BY time DESC")
+    suspend fun getPending(): List<AutoLedgerCandidateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(c: AutoLedgerCandidateEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(list: List<AutoLedgerCandidateEntity>)
+
+    @Update
+    suspend fun update(c: AutoLedgerCandidateEntity)
+
+    @Delete
+    suspend fun delete(c: AutoLedgerCandidateEntity)
+
+    @Query("DELETE FROM auto_ledger_candidates")
+    suspend fun clear()
+}
+
+@Dao
 interface BodyMetricDao {
     @Query("SELECT * FROM body_metrics ORDER BY time DESC")
     fun observeAll(): Flow<List<BodyMetricEntity>>

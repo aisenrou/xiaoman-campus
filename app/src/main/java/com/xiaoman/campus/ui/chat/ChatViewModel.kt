@@ -90,6 +90,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 } else {
                     container.chatRepository.addAssistant(reply)
                     assistantText = reply
+                    runCatching {
+                        container.visionRecordService.record(imageDataUrl, text)
+                    }.onSuccess { rec ->
+                        rec.getOrNull()?.takeIf { it.isNotBlank() }?.let {
+                            container.chatRepository.addSystem("识图记录：$it")
+                        }
+                    }.onFailure {
+                        AppLogger.w("Chat", "识图记录失败：${it.message}")
+                    }
                 }
             }.onFailure { e ->
                 AppLogger.e("Chat", "识图失败", e)

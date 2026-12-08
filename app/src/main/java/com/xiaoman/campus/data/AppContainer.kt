@@ -35,6 +35,7 @@ class AppContainer(private val context: Context) {
     val bodyMetricsRepository = BodyMetricsRepository(db.bodyMetricDao())
     val supplementRepository = SupplementRepository(db.supplementLogDao())
     val socialLedgerRepository = SocialLedgerRepository(db.socialLedgerDao())
+    val autoLedgerRepository = AutoLedgerRepository(db.autoLedgerDao())
     val todoRepository = TodoRepository(db.todoDao())
     val memoryRepository = MemoryRepository(db.memoryDao())
     val chatActionRepository = ChatActionRepository(db.chatActionDao())
@@ -51,6 +52,9 @@ class AppContainer(private val context: Context) {
         settingsStore, chatRepository, aiClient, xiaomanDiaryRepository, contextBuilder
     )
     val quickRecordService = QuickRecordService(settingsStore, foodRepository, ledgerRepository, journalRepository, aiClient)
+    val visionRecordService = com.xiaoman.campus.data.ai.VisionRecordService(
+        settingsStore, aiClient, quickRecordService, ledgerRepository
+    )
     val chatActionService = ChatActionService(
         settingsStore, aiClient, quickRecordService, foodRepository, scheduleRepository,
         memoryRepository, chatActionRepository
@@ -66,16 +70,15 @@ class AppContainer(private val context: Context) {
         appScope.launch {
             runCatching {
                 foodRepository.loadBuiltin()
+                settingsStore.prepareOnboardingFlag()
                 val s = settingsStore.current()
-                if (s.firstOpen == 0L) {
-                    settingsStore.setLong(SK.FIRST_OPEN, System.currentTimeMillis())
-                }
                 if (s.semesterStart.isBlank()) {
                     settingsStore.setString(SK.SEMESTER_START, DateUtils.semesterStartDefault())
                 }
                 ledgerRepository.ensureMonthlyAllowance()
                 weatherRepository.start(appScope)
                 com.xiaoman.campus.data.schedule.SectionTimes.configure(settingsStore.current().sectionTimes)
+                com.xiaoman.campus.data.schedule.SectionTimes.configureSpecial(settingsStore.current().specialPeriods)
                 ProactiveWorker.schedule(context, settingsStore.current())
                 BackupWorker.schedule(context, settingsStore.current())
                 ClassReminderWorker.schedule(context, settingsStore.current())

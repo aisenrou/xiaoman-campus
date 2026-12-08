@@ -29,6 +29,7 @@ data class NoteEntity(
     val color: Int = 0,
     val pinned: Boolean = false,
     val tags: String = "",
+    @ColumnInfo(defaultValue = "''") val images: String = "", // 本地图片路径，逗号分隔
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -43,6 +44,7 @@ data class DiaryEntity(
     val mood: String = "平静",
     val weather: String = "晴",
     val tags: String = "",
+    @ColumnInfo(defaultValue = "''") val images: String = "",
     val pinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
@@ -193,8 +195,25 @@ data class TodoEntity(
     val priority: String = "normal", // normal / high
     val done: Boolean = false,
     val source: String = "manual", // manual / ai
+    @ColumnInfo(defaultValue = "''") val images: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val completedAt: Long = 0L
+)
+
+@Serializable
+@Entity(tableName = "auto_ledger_candidates")
+data class AutoLedgerCandidateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String = "",
+    val appName: String = "",
+    val title: String = "",
+    val text: String = "",
+    val amount: Double = 0.0,
+    val direction: String = "expense",
+    val time: Long = System.currentTimeMillis(),
+    val status: String = "pending", // pending / confirmed / rejected
+    val externalKey: String = "",
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Serializable

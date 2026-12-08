@@ -136,7 +136,10 @@ class AiContextBuilder(
                         "年龄 ${settings.age.coerceAtLeast(1)}，${if (settings.gender == "female") "女" else "男"}，" +
                         "活动量 ${when (settings.activityLevel) { "low" -> "久坐"; "high" -> "运动多"; else -> "正常" }}，" +
                         "BMI ${String.format("%.1f", bodyTargets.bmi)}；建议每天约 ${bodyTargets.kcal.toInt()} kcal、" +
-                        "蛋白 ${bodyTargets.protein.toInt()}g、碳水 ${bodyTargets.carbs.toInt()}g、脂肪 ${bodyTargets.fat.toInt()}g"
+                        "蛋白 ${bodyTargets.protein.toInt()}g、碳水 ${bodyTargets.carbs.toInt()}g、脂肪 ${bodyTargets.fat.toInt()}g；" +
+                        "每日微量参考：钙 ${BodyCalculator.microTargets(settings).calcium.toInt()}mg、铁 ${BodyCalculator.microTargets(settings).iron.toInt()}mg、" +
+                        "锌 ${BodyCalculator.microTargets(settings).zinc.toInt()}mg、维生素C ${BodyCalculator.microTargets(settings).vc.toInt()}mg、" +
+                        "维生素A ${BodyCalculator.microTargets(settings).va.toInt()}μg、钾 ${BodyCalculator.microTargets(settings).potassium.toInt()}mg"
                 )
             } else {
                 appendLine("身体档案：还没填身高体重年龄，热量目标先用 ${settings.calorieTarget.toInt()} kcal 的默认值")

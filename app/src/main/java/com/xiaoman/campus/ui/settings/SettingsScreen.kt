@@ -223,6 +223,16 @@ fun SettingsScreen(
                 )
                 DividerLine()
                 SettingRow(
+                    title = "通知自动记账",
+                    subtitle = "从支付通知生成待确认条目 · 默认关闭 · 准确性有限",
+                    icon = Icons.Rounded.NotificationsActive,
+                    iconTint = XColor.WheatDeep,
+                    iconBg = XColor.WheatSoft,
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
+                    onClick = { onNavigate("auto_ledger") }
+                )
+                DividerLine()
+                SettingRow(
                     title = "人情账",
                     subtitle = "红包、随礼、AA 分账，不进入普通账本",
                     icon = Icons.Rounded.People,

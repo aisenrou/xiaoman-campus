@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -133,7 +134,7 @@ fun ScheduleScreen(container: AppContainer, onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("课表", style = MaterialTheme.typography.headlineSmall, color = XColor.Ink)
                     Text(
-                        "第 ${state.selectedWeek} 周 · 本周 ${state.courses.count { courseActive(it, state.selectedWeek) }} 门课",
+                        "第 ${state.selectedWeek} 周 · 本周 ${state.courses.count { courseActive(it, state.selectedWeek) }} 门课 · 左右滑动切周",
                         style = MaterialTheme.typography.bodySmall,
                         color = XColor.InkSecondary
                     )
@@ -205,6 +206,30 @@ fun ScheduleScreen(container: AppContainer, onBack: () -> Unit) {
                 .padding(bottom = 24.dp)
         ) {
             TodayScheduleCard(container = container, state = state)
+            val specials = SectionTimes.specialPeriods
+            if (specials.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    specials.forEach { period ->
+                        val emoji = when (period.label) {
+                            "早自习" -> "🌅"
+                            "午休" -> "😴"
+                            "晚自习" -> "🌙"
+                            else -> "⏰"
+                        }
+                        Surface(shape = RoundedCornerShape(10.dp), color = XColor.WheatSoft) {
+                            Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("$emoji ${period.label}", style = MaterialTheme.typography.labelSmall, color = XColor.WheatDeep)
+                                Spacer(Modifier.width(4.dp))
+                                Text("${period.start}-${period.end}", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             TimetableGrid(
                 container = container,
@@ -221,7 +246,7 @@ fun ScheduleScreen(container: AppContainer, onBack: () -> Unit) {
                 },
                 onMove = { course, sourceDay, targetDay, targetStart ->
                     val span = (course.endSlot - course.startSlot).coerceAtLeast(0)
-                    val targetEnd = (targetStart + span).coerceAtMost(12)
+                    val targetEnd = (targetStart + span).coerceAtMost(SectionTimes.sections.size)
                     val dates = DateUtils.weekDates(state.selectedWeek, state.settings.semesterStart)
                     val sourceDate = dates.getOrNull(sourceDay - 1)
                     val targetDate = dates.getOrNull(targetDay - 1)
@@ -615,8 +640,8 @@ private fun AdjustmentSheet(
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = startSlot.toString(), onValueChange = { it.toIntOrNull()?.let { v -> startSlot = v.coerceIn(1, 12); if (endSlot < startSlot) endSlot = startSlot } }, label = { Text("开始节") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = endSlot.toString(), onValueChange = { it.toIntOrNull()?.let { v -> endSlot = v.coerceIn(startSlot, 12) } }, label = { Text("结束节") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = startSlot.toString(), onValueChange = { v -> v.toIntOrNull()?.let { n -> val max = SectionTimes.sections.size.coerceAtLeast(1); startSlot = n.coerceIn(1, max); if (endSlot < startSlot) endSlot = startSlot } }, label = { Text("开始节") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = endSlot.toString(), onValueChange = { v -> v.toIntOrNull()?.let { n -> endSlot = n.coerceIn(startSlot, SectionTimes.sections.size.coerceAtLeast(1)) } }, label = { Text("结束节") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -700,8 +725,27 @@ private fun WeekStrip(state: ScheduleUiState, onSelect: (Int) -> Unit, onCurrent
     val total = state.settings.totalWeeks.coerceAtLeast(1)
     val week = state.selectedWeek.coerceIn(1, total)
     val isCurrent = week == state.currentWeek
+    val density = LocalDensity.current
+    val threshold = with(density) { 48.dp.toPx() }
+    var dragX by remember { mutableStateOf(0f) }
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(week, total) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragX = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragX += amount
+                    },
+                    onDragEnd = {
+                        if (dragX > threshold && week > 1) onSelect(week - 1)
+                        else if (dragX < -threshold && week < total) onSelect(week + 1)
+                        dragX = 0f
+                    },
+                    onDragCancel = { dragX = 0f }
+                )
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -758,6 +802,8 @@ private fun TimetableGrid(
     onMove: (CourseEntity, Int, Int, Int) -> Unit
 ) {
     val days = if (showWeekend) 7 else 5
+    val slots = SectionTimes.sections
+    val slotCount = slots.size
     val cellHeight = 54.dp
     val density = LocalDensity.current
     val cellHeightPx = with(density) { cellHeight.toPx() }
@@ -793,8 +839,8 @@ private fun TimetableGrid(
         val dayWidthPx = with(density) { ((maxWidth - 30.dp) / days.toFloat()).toPx() }
         Row {
             Column(Modifier.width(30.dp)) {
-                repeat(12) { i ->
-                    val section = SectionTimes.sections[i]
+                repeat(slotCount) { i ->
+                    val section = slots.getOrNull(i) ?: return@repeat
                     Column(
                         Modifier.height(cellHeight).fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -817,14 +863,14 @@ private fun TimetableGrid(
                     Modifier
                         .weight(1f)
                         .zIndex(if (draggingDay == day) 3f else 0f)
-                        .height(cellHeight * 12)
+                        .height(cellHeight * slotCount)
                         .background(
                             if (day == LocalDate.now().dayOfWeek.value && state.selectedWeek == state.currentWeek)
                                 XColor.PineSoft.copy(alpha = 0.35f) else Color.Transparent
                         )
                 ) {
                     Column {
-                        repeat(12) { i ->
+                        repeat(slotCount) { i ->
                             Box(
                                 Modifier
                                     .fillMaxWidth()
@@ -874,7 +920,7 @@ private fun TimetableGrid(
                                             val span = (course.endSlot - course.startSlot).coerceAtLeast(0)
                                             val targetDay = (day + dayDelta).coerceIn(1, days)
                                             val targetStart = (course.startSlot + slotDelta)
-                                                .coerceIn(1, (12 - span).coerceAtLeast(1))
+                                                .coerceIn(1, (slotCount - span).coerceAtLeast(1))
                                             draggingId = null
                                             draggingDay = null
                                             dragOffset = Offset.Zero
@@ -949,8 +995,9 @@ private fun CourseEditorSheet(
     var teacher by remember { mutableStateOf(initial?.teacher ?: "") }
     var location by remember { mutableStateOf(initial?.location ?: "") }
     var day by remember { mutableStateOf(initial?.dayOfWeek ?: prefillDay) }
+    val slotMax = SectionTimes.sections.size.coerceAtLeast(1)
     var startSlot by remember { mutableStateOf(initial?.startSlot ?: prefillSlot) }
-    var endSlot by remember { mutableStateOf(initial?.endSlot ?: (prefillSlot + 1).coerceAtMost(12)) }
+    var endSlot by remember { mutableStateOf(initial?.endSlot ?: (prefillSlot + 1).coerceAtMost(slotMax)) }
     var startWeek by remember { mutableStateOf(initial?.startWeek ?: 1) }
     var endWeek by remember { mutableStateOf(initial?.endWeek ?: totalWeeks) }
     var weekType by remember { mutableStateOf(initial?.weekType ?: "ALL") }
@@ -990,7 +1037,7 @@ private fun CourseEditorSheet(
                 OutlinedTextField(
                     value = startSlot.toString(),
                     onValueChange = {
-                        it.toIntOrNull()?.let { v -> startSlot = v.coerceIn(1, 12); if (endSlot < startSlot) endSlot = startSlot }
+                        it.toIntOrNull()?.let { v -> startSlot = v.coerceIn(1, slotMax); if (endSlot < startSlot) endSlot = startSlot }
                     },
                     label = { Text("开始节") },
                     singleLine = true,
@@ -999,7 +1046,7 @@ private fun CourseEditorSheet(
                 )
                 OutlinedTextField(
                     value = endSlot.toString(),
-                    onValueChange = { it.toIntOrNull()?.let { v -> endSlot = v.coerceIn(startSlot, 12) } },
+                    onValueChange = { it.toIntOrNull()?.let { v -> endSlot = v.coerceIn(startSlot, slotMax) } },
                     label = { Text("结束节") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1169,8 +1216,9 @@ private fun CourseFixDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val s = start.toIntOrNull()?.coerceIn(1, 12) ?: initial.startSlot
-                val e = end.toIntOrNull()?.coerceIn(s, 12) ?: initial.endSlot.coerceAtLeast(s)
+                val maxSlot = SectionTimes.sections.size.coerceAtLeast(1)
+                val s = start.toIntOrNull()?.coerceIn(1, maxSlot) ?: initial.startSlot
+                val e = end.toIntOrNull()?.coerceIn(s, maxSlot) ?: initial.endSlot.coerceAtLeast(s)
                 onSave(initial.copy(name = name.trim(), teacher = teacher.trim(), location = location.trim(), dayOfWeek = day, startSlot = s, endSlot = e))
             }) { Text("保存") }
         },

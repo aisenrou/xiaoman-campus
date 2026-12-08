@@ -68,6 +68,7 @@ import com.xiaoman.campus.ui.focus.PomodoroScreen
 import com.xiaoman.campus.ui.food.BodyScreen
 import com.xiaoman.campus.ui.food.FoodScreen
 import com.xiaoman.campus.ui.home.HomeScreen
+import com.xiaoman.campus.ui.onboarding.OnboardingScreen
 import com.xiaoman.campus.ui.journal.JournalScreen
 import com.xiaoman.campus.ui.ledger.LedgerScreen
 import com.xiaoman.campus.ui.lock.LockScreen
@@ -76,8 +77,10 @@ import com.xiaoman.campus.ui.schedule.ScheduleScreen
 import com.xiaoman.campus.ui.settings.AboutScreen
 import com.xiaoman.campus.ui.settings.AiSettingsScreen
 import com.xiaoman.campus.ui.settings.BackupScreen
+import com.xiaoman.campus.ui.settings.ChangelogScreen
 import com.xiaoman.campus.ui.settings.DeveloperScreen
 import com.xiaoman.campus.ui.settings.GuideScreen
+import com.xiaoman.campus.ui.settings.ThanksScreen
 import com.xiaoman.campus.ui.settings.ThemeScreen
 import com.xiaoman.campus.ui.settings.LogsScreen
 import com.xiaoman.campus.ui.settings.MemoryScreen
@@ -113,6 +116,9 @@ object Routes {
     const val GUIDE = "guide"
     const val DEVELOPER = "developer"
     const val ABOUT = "about"
+    const val THANKS = "thanks"
+    const val CHANGELOG = "changelog"
+    const val AUTO_LEDGER = "auto_ledger"
 }
 
 @Composable
@@ -125,6 +131,7 @@ fun AppRoot(
     LaunchedEffect(Unit) {
         container.settingsStore.flow.collect {
             com.xiaoman.campus.data.schedule.SectionTimes.configure(it.sectionTimes)
+            com.xiaoman.campus.data.schedule.SectionTimes.configureSpecial(it.specialPeriods)
             XColor.applyTheme(it.uiTheme)
             settings = it
         }
@@ -132,6 +139,8 @@ fun AppRoot(
     val s = settings
     if (s == null) {
         SplashScreen()
+    } else if (!s.onboarded) {
+        OnboardingScreen(container, onDone = { })
     } else {
         AppContent(container, s, openChat, onOpenChatHandled)
     }
@@ -342,12 +351,23 @@ private fun AppContent(
             composable(Routes.SOCIAL_LEDGER) {
                 com.xiaoman.campus.ui.ledger.SocialLedgerScreen(container, onBack = { nav.popBackStack() })
             }
+            composable(Routes.AUTO_LEDGER) {
+                com.xiaoman.campus.ui.ledger.AutoLedgerScreen(container, onBack = { nav.popBackStack() })
+            }
             composable(Routes.SECTION_TIMES) {
                 com.xiaoman.campus.ui.schedule.SectionTimesScreen(container, onBack = { nav.popBackStack() })
             }
             composable(Routes.THEME) { ThemeScreen(container, onBack = { nav.popBackStack() }) }
             composable(Routes.GUIDE) { GuideScreen(onBack = { nav.popBackStack() }) }
-            composable(Routes.ABOUT) { AboutScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.ABOUT) {
+                AboutScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenThanks = { nav.navigate(Routes.THANKS) },
+                    onOpenChangelog = { nav.navigate(Routes.CHANGELOG) }
+                )
+            }
+            composable(Routes.THANKS) { ThanksScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.CHANGELOG) { ChangelogScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.DEVELOPER) {
                 DeveloperScreen(
                     container,

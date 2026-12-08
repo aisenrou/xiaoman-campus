@@ -77,7 +77,11 @@ import com.xiaoman.campus.data.MoneyUtils
 import com.xiaoman.campus.data.db.TransactionEntity
 import com.xiaoman.campus.data.toLocalDate
 import com.xiaoman.campus.data.model.EXPENSE_CATEGORIES
+import com.xiaoman.campus.data.model.EXPENSE_CATEGORY_GROUPS
 import com.xiaoman.campus.data.model.INCOME_CATEGORIES
+import com.xiaoman.campus.data.model.INCOME_CATEGORY_GROUPS
+import com.xiaoman.campus.data.model.ledgerChildOf
+import com.xiaoman.campus.data.model.ledgerGroupOf
 import com.xiaoman.campus.ui.components.AmountText
 import com.xiaoman.campus.ui.components.DailyBarChart
 import com.xiaoman.campus.ui.components.DonutChart
@@ -277,8 +281,8 @@ private fun DetailTab(
                 Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = XColor.Info, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("从微信 / 支付宝导入账单", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
-                    Text("用官方导出的 CSV，自动分类和去重", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                    Text("导入旧账本 / 微信支付宝账单", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
+                    Text("支持常见记账 App 的 CSV 导出，自动分一级/二级分类并去重", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
                 }
                 Text("选择文件", style = MaterialTheme.typography.labelMedium, color = XColor.Info)
             }
@@ -663,7 +667,12 @@ private fun AddTransactionSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var type by remember(initial) { mutableStateOf(initial?.type ?: "expense") }
     var amount by remember(initial) { mutableStateOf(initial?.amount?.let { MoneyUtils.formatShort(it) } ?: "") }
-    var category by remember(initial) { mutableStateOf(initial?.category ?: "餐饮") }
+    var categoryGroup by remember(initial) {
+        mutableStateOf(initial?.category?.let { ledgerGroupOf(it) } ?: "餐饮")
+    }
+    var category by remember(initial) {
+        mutableStateOf(initial?.category?.let { ledgerChildOf(it) } ?: "午餐")
+    }
     var account by remember(initial) { mutableStateOf(initial?.account ?: accounts.firstOrNull() ?: "微信") }
     var tags by remember(initial) { mutableStateOf(initial?.tags?.split(",")?.filter { it.isNotBlank() } ?: emptyList()) }
     var customTags by remember(initial) { mutableStateOf("") }
@@ -672,9 +681,13 @@ private fun AddTransactionSheet(
         mutableStateOf(initial?.time?.toLocalDate() ?: LocalDate.now())
     }
     var showDatePicker by remember { mutableStateOf(false) }
-    val categories = if (type == "income") INCOME_CATEGORIES else EXPENSE_CATEGORIES
+    val groups = if (type == "income") INCOME_CATEGORY_GROUPS else EXPENSE_CATEGORY_GROUPS
+    val baseChildren = groups.firstOrNull { it.name == categoryGroup }?.children ?: groups.first().children
+    val currentChildren = if (category !in baseChildren && category == categoryGroup) baseChildren + category else baseChildren
     LaunchedEffect(type) {
-        if (category !in categories) category = categories.first()
+        if (groups.none { it.name == categoryGroup }) categoryGroup = groups.first().name
+        val children = groups.firstOrNull { it.name == categoryGroup }?.children ?: groups.first().children
+        if (category !in children && category != categoryGroup) category = children.first()
     }
 
     ModalBottomSheet(
@@ -708,14 +721,29 @@ private fun AddTransactionSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(14.dp))
-            Text("分类", style = MaterialTheme.typography.labelLarge, color = XColor.InkSecondary)
+            Text("一级分类", style = MaterialTheme.typography.labelLarge, color = XColor.InkSecondary)
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                categories.forEach { cat ->
+                groups.forEach { group ->
                     SelectChip(
-                        text = "${categoryEmoji(cat, type)} $cat",
-                        selected = category == cat,
-                        onClick = { category = cat }
+                        text = "${group.emoji} ${group.name}",
+                        selected = categoryGroup == group.name,
+                        onClick = {
+                            categoryGroup = group.name
+                            category = group.children.first()
+                        }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("二级分类", style = MaterialTheme.typography.labelLarge, color = XColor.InkSecondary)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                currentChildren.forEach { child ->
+                    SelectChip(
+                        text = child,
+                        selected = category == child,
+                        onClick = { category = child }
                     )
                 }
             }
@@ -790,7 +818,7 @@ private fun AddTransactionSheet(
                             id = initial?.id ?: 0L,
                             type = type,
                             amount = value,
-                            category = category,
+                            category = if (categoryGroup == category) categoryGroup else "$categoryGroup / $category",
                             account = account,
                             tags = allTags.joinToString(","),
                             note = note,
@@ -857,12 +885,13 @@ private fun SelectChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 fun categoryEmoji(category: String, type: String): String {
+    val key = category.substringBefore(" / ").substringBefore("·")
     if (type == "income") {
-        return when (category) {
+        return when (key) {
             "赈灾粮" -> "🌾"; "兼职" -> "💼"; "奖学金" -> "🏆"; "红包" -> "🧧"; "退款" -> "↩️"; else -> "💰"
         }
     }
-    return when (category) {
+    return when (key) {
         "餐饮" -> "🍚"; "购物" -> "🛍️"; "交通" -> "🚌"; "学习" -> "📚"; "娱乐" -> "🎬"
         "住宿" -> "🏠"; "通讯" -> "📱"; "医疗" -> "💊"; "人情" -> "🎁"; else -> "🧾"
     }
