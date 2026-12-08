@@ -88,6 +88,8 @@ data class AppSettings(
     val sectionTimes: String = "",
     val specialPeriods: String = "",
     val uiTheme: String = "warm",
+    val darkFollowSystem: Boolean = true,
+    val darkMode: Boolean = false,
     val aiAvatarPath: String = "",
     val visionEnabled: Boolean = false,
     val visionUseMain: Boolean = true,
@@ -171,6 +173,8 @@ object SK {
     val SECTION_TIMES = stringPreferencesKey("section_times")
     val SPECIAL_PERIODS = stringPreferencesKey("special_periods")
     val UI_THEME = stringPreferencesKey("ui_theme")
+    val DARK_FOLLOW_SYSTEM = booleanPreferencesKey("dark_follow_system")
+    val DARK_MODE = booleanPreferencesKey("dark_mode")
     val AI_AVATAR_PATH = stringPreferencesKey("ai_avatar_path")
     val VISION_ENABLED = booleanPreferencesKey("vision_enabled")
     val VISION_USE_MAIN = booleanPreferencesKey("vision_use_main")
@@ -213,6 +217,11 @@ class SettingsStore(private val context: Context) {
             }
             if ((p[SK.FIRST_OPEN] ?: 0L) == 0L) {
                 p[SK.FIRST_OPEN] = System.currentTimeMillis()
+            }
+            // 老版本选「夜墨」的用户本来就在用深色，升级后继续保持深色。
+            if (p[SK.UI_THEME] == "night" && p[SK.DARK_FOLLOW_SYSTEM] == null) {
+                p[SK.DARK_FOLLOW_SYSTEM] = false
+                p[SK.DARK_MODE] = true
             }
         }
     }
@@ -317,6 +326,8 @@ class SettingsStore(private val context: Context) {
             uiTheme = (this[SK.UI_THEME] ?: "warm").let {
                 if (it in setOf("warm", "mist", "night")) it else "warm"
             },
+            darkFollowSystem = this[SK.DARK_FOLLOW_SYSTEM] ?: true,
+            darkMode = this[SK.DARK_MODE] ?: false,
             aiAvatarPath = this[SK.AI_AVATAR_PATH] ?: "",
             visionEnabled = this[SK.VISION_ENABLED] ?: false,
             visionUseMain = this[SK.VISION_USE_MAIN] ?: true,

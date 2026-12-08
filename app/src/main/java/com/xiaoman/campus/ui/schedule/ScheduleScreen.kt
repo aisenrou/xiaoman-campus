@@ -8,6 +8,8 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -231,38 +233,41 @@ fun ScheduleScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            TimetableGrid(
-                container = container,
-                state = state,
-                showWeekend = showWeekend,
-                onEmpty = { day, slot ->
-                    prefill = day to slot
-                    editing = null
-                    showCourseSheet = true
-                },
-                onCourse = { course ->
-                    editing = course
-                    showCourseSheet = true
-                },
-                onMove = { course, sourceDay, targetDay, targetStart ->
-                    val span = (course.endSlot - course.startSlot).coerceAtLeast(0)
-                    val targetEnd = (targetStart + span).coerceAtMost(SectionTimes.sections.size)
-                    val dates = DateUtils.weekDates(state.selectedWeek, state.settings.semesterStart)
-                    val sourceDate = dates.getOrNull(sourceDay - 1)
-                    val targetDate = dates.getOrNull(targetDay - 1)
-                    if (sourceDate != null && targetDate != null) {
-                        moveRequest = CourseMoveRequest(
-                            course = course,
-                            sourceDay = sourceDay,
-                            targetDay = targetDay,
-                            targetStart = targetStart,
-                            targetEnd = targetEnd,
-                            sourceDate = sourceDate,
-                            targetDate = targetDate
-                        )
+            Crossfade(targetState = state.selectedWeek, animationSpec = tween(150), label = "week") { week ->
+                TimetableGrid(
+                    container = container,
+                    state = state,
+                    week = week,
+                    showWeekend = showWeekend,
+                    onEmpty = { day, slot ->
+                        prefill = day to slot
+                        editing = null
+                        showCourseSheet = true
+                    },
+                    onCourse = { course ->
+                        editing = course
+                        showCourseSheet = true
+                    },
+                    onMove = { course, sourceDay, targetDay, targetStart ->
+                        val span = (course.endSlot - course.startSlot).coerceAtLeast(0)
+                        val targetEnd = (targetStart + span).coerceAtMost(SectionTimes.sections.size)
+                        val dates = DateUtils.weekDates(week, state.settings.semesterStart)
+                        val sourceDate = dates.getOrNull(sourceDay - 1)
+                        val targetDate = dates.getOrNull(targetDay - 1)
+                        if (sourceDate != null && targetDate != null) {
+                            moveRequest = CourseMoveRequest(
+                                course = course,
+                                sourceDay = sourceDay,
+                                targetDay = targetDay,
+                                targetStart = targetStart,
+                                targetEnd = targetEnd,
+                                sourceDate = sourceDate,
+                                targetDate = targetDate
+                            )
+                        }
                     }
-                }
-            )
+                )
+            }
             if (state.courses.isEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 XiaomanCard {
@@ -727,23 +732,24 @@ private fun WeekStrip(state: ScheduleUiState, onSelect: (Int) -> Unit, onCurrent
     val isCurrent = week == state.currentWeek
     val density = LocalDensity.current
     val threshold = with(density) { 48.dp.toPx() }
-    var dragX by remember { mutableStateOf(0f) }
     Row(
         Modifier
             .fillMaxWidth()
             .pointerInput(week, total) {
+                // 手势累计值放在 pointerInput 内，拖动过程中不触发重组，滑动更跟手。
+                var drag = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { dragX = 0f },
+                    onDragStart = { drag = 0f },
                     onHorizontalDrag = { change, amount ->
                         change.consume()
-                        dragX += amount
+                        drag += amount
                     },
                     onDragEnd = {
-                        if (dragX > threshold && week > 1) onSelect(week - 1)
-                        else if (dragX < -threshold && week < total) onSelect(week + 1)
-                        dragX = 0f
+                        if (drag > threshold && week > 1) onSelect(week - 1)
+                        else if (drag < -threshold && week < total) onSelect(week + 1)
+                        drag = 0f
                     },
-                    onDragCancel = { dragX = 0f }
+                    onDragCancel = { drag = 0f }
                 )
             },
         verticalAlignment = Alignment.CenterVertically,
@@ -796,6 +802,7 @@ private fun WeekStrip(state: ScheduleUiState, onSelect: (Int) -> Unit, onCurrent
 private fun TimetableGrid(
     container: AppContainer,
     state: ScheduleUiState,
+    week: Int,
     showWeekend: Boolean,
     onEmpty: (Int, Int) -> Unit,
     onCourse: (CourseEntity) -> Unit,
@@ -811,7 +818,7 @@ private fun TimetableGrid(
     var draggingDay by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var lastDragAt by remember { mutableStateOf(0L) }
-    val weekDates = DateUtils.weekDates(state.selectedWeek, state.settings.semesterStart)
+    val weekDates = DateUtils.weekDates(week, state.settings.semesterStart)
     XiaomanCard(padding = PaddingValues(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(30.dp))
@@ -865,7 +872,7 @@ private fun TimetableGrid(
                         .zIndex(if (draggingDay == day) 3f else 0f)
                         .height(cellHeight * slotCount)
                         .background(
-                            if (day == LocalDate.now().dayOfWeek.value && state.selectedWeek == state.currentWeek)
+                            if (day == LocalDate.now().dayOfWeek.value && week == state.currentWeek)
                                 XColor.PineSoft.copy(alpha = 0.35f) else Color.Transparent
                         )
                 ) {

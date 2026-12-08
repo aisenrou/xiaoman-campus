@@ -2,6 +2,7 @@ package com.xiaoman.campus.ui.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +82,8 @@ fun HomeScreen(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val latestDiary = xiaomanDiaries.firstOrNull()
 
+    LaunchedEffect(Unit) { vm.refreshWeather() }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -95,6 +99,7 @@ fun HomeScreen(
                 dateLabel = state.todayLabel,
                 week = state.week,
                 weather = weatherState.data,
+                cityName = state.settings.weatherCity,
                 onWeather = { onNavigate("weather") },
                 onSettings = { onNavigate("settings") }
             )
@@ -198,6 +203,7 @@ private fun HomeHeader(
     dateLabel: String,
     week: Int,
     weather: com.xiaoman.campus.data.weather.WeatherInfo?,
+    cityName: String,
     onWeather: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -219,6 +225,8 @@ private fun HomeHeader(
                 if (weather != null) {
                     "${weather.emoji} ${weather.city} ${weather.temperatureText}" +
                         (weather.umbrellaHint?.let { " · 带伞" } ?: "")
+                } else if (cityName.isNotBlank()) {
+                    "🌤️ $cityName · 天气更新中"
                 } else {
                     "🌤️ 设置天气城市"
                 },
@@ -230,12 +238,25 @@ private fun HomeHeader(
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             )
         }
+        // 设置按钮独立放在头像左边，避免和头像、正文重叠。
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(XColor.Surface)
+                .border(1.dp, XColor.Line, CircleShape)
+                .clickable(onClick = onSettings),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = XColor.Pine, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(XColor.Surface)
-                .clickable(onClick = onSettings),
+                .border(1.dp, XColor.Line, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -244,16 +265,6 @@ private fun HomeHeader(
                 color = XColor.Pine,
                 fontWeight = FontWeight.SemiBold
             )
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(XColor.Pine),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = Color.White, modifier = Modifier.size(11.dp))
-            }
         }
     }
 }
@@ -274,7 +285,15 @@ private fun BudgetHero(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF355943), Color(0xFF527B5E), Color(0xFF6B8E6E))))
+            .background(
+                Brush.linearGradient(
+                    if (XColor.isDark) {
+                        listOf(XColor.PineSoft, XColor.PineMist, XColor.Track)
+                    } else {
+                        listOf(XColor.PineDeep, XColor.Pine, XColor.Morning)
+                    }
+                )
+            )
     ) {
         Canvas(Modifier.matchParentSize()) {
             drawCircle(Color.White.copy(alpha = 0.05f), radius = size.width * 0.42f, center = Offset(size.width * 0.92f, size.height * 0.1f))
@@ -366,9 +385,9 @@ private fun QuickActions(onNavigate: (String) -> Unit) {
         QuickAction("AI速记", Icons.Rounded.AutoAwesome, "quick", XColor.Pine, Color.White),
         QuickAction("写日记", Icons.Rounded.EditNote, "journal?add=1&tab=diary", XColor.InfoSoft, XColor.Info),
         QuickAction("课表", Icons.Rounded.CalendarMonth, "schedule", XColor.BerrySoft, XColor.Berry),
-        QuickAction("番茄钟", Icons.Rounded.Timer, "focus", Color(0xFFFFF0E2), Color(0xFFC26A3D)),
+        QuickAction("番茄钟", Icons.Rounded.Timer, "focus", XColor.WheatSoft, XColor.WheatDeep),
         QuickAction("身体", Icons.Rounded.FavoriteBorder, "body", XColor.DangerSoft, XColor.Danger),
-        QuickAction("作业", Icons.Rounded.StickyNote2, "journal?add=1&tab=todo", Color(0xFFF0EEE2), XColor.InkSecondary)
+        QuickAction("作业", Icons.Rounded.StickyNote2, "journal?add=1&tab=todo", XColor.Track, XColor.InkSecondary)
     )
     XiaomanCard(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
         Column {

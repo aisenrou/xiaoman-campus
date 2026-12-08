@@ -77,6 +77,18 @@ fun ThanksScreen(onBack: () -> Unit) {
         }
         item {
             XiaomanCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("02", style = MaterialTheme.typography.headlineSmall, color = XColor.Wheat, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("hy:盼子鸭", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
+                        Text("提出动画不连贯的问题，帮助小满把滑动和过渡调顺", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+                    }
+                }
+            }
+        }
+        item {
+            XiaomanCard {
                 Text("还有你", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
                 Spacer(Modifier.height(4.dp))
                 Text(

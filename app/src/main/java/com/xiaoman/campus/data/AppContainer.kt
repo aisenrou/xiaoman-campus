@@ -36,6 +36,7 @@ class AppContainer(private val context: Context) {
     val supplementRepository = SupplementRepository(db.supplementLogDao())
     val socialLedgerRepository = SocialLedgerRepository(db.socialLedgerDao())
     val autoLedgerRepository = AutoLedgerRepository(db.autoLedgerDao())
+    val countdownRepository = CountdownRepository(db.countdownDao())
     val todoRepository = TodoRepository(db.todoDao())
     val memoryRepository = MemoryRepository(db.memoryDao())
     val chatActionRepository = ChatActionRepository(db.chatActionDao())
@@ -46,14 +47,14 @@ class AppContainer(private val context: Context) {
     val contextBuilder = AiContextBuilder(
         ledgerRepository, foodRepository, journalRepository, scheduleRepository,
         memoryRepository, weatherRepository, todoRepository, pomodoroRepository, pomodoroManager,
-        xiaomanDiaryRepository, supplementRepository, socialLedgerRepository
+        xiaomanDiaryRepository, supplementRepository, socialLedgerRepository, countdownRepository
     )
     val xiaomanDiaryService = XiaomanDiaryService(
         settingsStore, chatRepository, aiClient, xiaomanDiaryRepository, contextBuilder
     )
     val quickRecordService = QuickRecordService(settingsStore, foodRepository, ledgerRepository, journalRepository, aiClient)
     val visionRecordService = com.xiaoman.campus.data.ai.VisionRecordService(
-        settingsStore, aiClient, quickRecordService, ledgerRepository
+        settingsStore, aiClient, quickRecordService, ledgerRepository, scheduleRepository
     )
     val chatActionService = ChatActionService(
         settingsStore, aiClient, quickRecordService, foodRepository, scheduleRepository,
@@ -61,7 +62,7 @@ class AppContainer(private val context: Context) {
     )
     val chatActionExecutor = ChatActionExecutor(
         quickRecordService, scheduleRepository, todoRepository, chatActionRepository,
-        ledgerRepository, foodRepository
+        ledgerRepository, foodRepository, countdownRepository
     )
     val proactiveService = ProactiveChatService(context, settingsStore, chatRepository, aiClient, contextBuilder)
     val backupManager = BackupManager(context, db, settingsStore)
@@ -84,7 +85,7 @@ class AppContainer(private val context: Context) {
                 ClassReminderWorker.schedule(context, settingsStore.current())
                 XiaomanDiaryWorker.schedule(context, settingsStore.current())
                 backupManager.runAutoBackupIfNeeded()
-                com.xiaoman.campus.data.widget.TodayWidgetProvider.refresh(context)
+                com.xiaoman.campus.data.widget.WidgetRefresh.refreshAll(context)
                 appScope.launch { xiaomanDiaryService.ensureRecent() }
                 AppLogger.i("App", "数据初始化完成 · 食物库 ${foodRepository.builtin.value.size} 条")
             }.onFailure { AppLogger.e("App", "启动初始化失败", it) }

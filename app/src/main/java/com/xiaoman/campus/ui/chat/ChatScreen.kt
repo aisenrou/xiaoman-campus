@@ -310,7 +310,7 @@ fun ChatScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "图片已选，可以再加一句话",
+                            "图片已选：食物、账单或课表都能识别",
                             style = MaterialTheme.typography.labelSmall,
                             color = XColor.InkSecondary,
                             modifier = Modifier.weight(1f)
@@ -420,6 +420,7 @@ private fun ChatActionCard(action: ChatActionEntity, onConfirm: () -> Unit, onCa
                         "quick_record" -> "记账 / 饮食"
                         "schedule" -> "课表调整"
                         "todo" -> "待办"
+                        "countdown" -> "倒数日"
                         else -> "记录"
                     },
                     style = MaterialTheme.typography.labelSmall,

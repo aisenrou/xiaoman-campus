@@ -26,9 +26,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyMetricEntity::class,
         SupplementLogEntity::class,
         SocialLedgerEntity::class,
-        AutoLedgerCandidateEntity::class
+        AutoLedgerCandidateEntity::class,
+        CountdownEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -50,6 +51,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun supplementLogDao(): SupplementLogDao
     abstract fun socialLedgerDao(): SocialLedgerDao
     abstract fun autoLedgerDao(): AutoLedgerDao
+    abstract fun countdownDao(): CountdownDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
@@ -233,9 +235,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `countdowns` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `repeatYearly` INTEGER NOT NULL,
+                        `color` INTEGER NOT NULL,
+                        `pinned` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "xiaoman.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .fallbackToDestructiveMigration()
                 .build().also { instance = it }
         }

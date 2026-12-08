@@ -45,20 +45,25 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,15 +105,23 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
 
-private val noteColors = listOf(
-    XColor.Surface, Color(0xFFFBF3E3), Color(0xFFEDF4EC), Color(0xFFEDF1F7), Color(0xFFF8EEF0), Color(0xFFF3F1E7)
-)
+/** 便签纸色跟随深浅主题，避免深色模式下浅纸配浅字看不清。 */
+@Composable
+private fun noteColors(): List<Color> = if (XColor.isDark) {
+    listOf(XColor.Surface, XColor.PineSoft, XColor.WheatSoft, XColor.InfoSoft, XColor.BerrySoft, XColor.Track)
+} else {
+    listOf(
+        XColor.Surface, Color(0xFFFBF3E3), Color(0xFFEDF4EC),
+        Color(0xFFEDF1F7), Color(0xFFF8EEF0), Color(0xFFF3F1E7)
+    )
+}
 
 @Composable
 fun JournalScreen(
     container: AppContainer,
     initialAdd: Boolean = false,
-    initialTab: String = "diary"
+    initialTab: String = "diary",
+    onOpenCountdown: () -> Unit = {}
 ) {
     val vm: JournalViewModel = viewModel(factory = SimpleVmFactory { JournalViewModel(container) })
     val diaries by vm.diaries.collectAsStateWithLifecycle()
@@ -161,6 +174,9 @@ fun JournalScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = XColor.InkSecondary
                         )
+                    }
+                    IconButton(onClick = onOpenCountdown) {
+                        Icon(Icons.Rounded.EventNote, contentDescription = "倒数日 / 纪念日", tint = XColor.WheatDeep)
                     }
                     IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
                         Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = XColor.InkSecondary)
@@ -420,98 +436,183 @@ private fun TodoEditor(
     var showDatePicker by remember { mutableStateOf(false) }
     var images by remember { mutableStateOf(initial?.images?.split(",")?.filter { it.isNotBlank() } ?: emptyList()) }
     val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             copyJournalImage(context, uri)?.let { images = images + it }
         }
     }
 
-    androidx.compose.material3.AlertDialog(
+    fun quickDate(offsetDays: Long) {
+        dueDate = LocalDate.now().plusDays(offsetDays).toString()
+    }
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "新增待办" else "编辑待办") },
-        text = {
-            Column(
-                Modifier.height(380.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it.take(80) },
-                    placeholder = { Text("要做什么，比如：周五交高数作业") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = detail,
-                    onValueChange = { detail = it },
-                    label = { Text("补充说明（可选）") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = dueDate,
-                        onValueChange = { dueDate = it },
-                        label = { Text("截止日期") },
-                        placeholder = { Text("yyyy-MM-dd") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
+        sheetState = sheetState,
+        containerColor = XColor.Paper,
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 4.dp).width(36.dp).height(4.dp).clip(CircleShape).background(XColor.Line)) }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
+                .padding(horizontal = 20.dp).padding(bottom = 28.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (initial == null) "新增待办" else "编辑待办", style = MaterialTheme.typography.headlineSmall, color = XColor.Ink)
+                    Text(
+                        "作业、要交的东西、答应别人的事，都可以先放这里",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = XColor.InkTertiary
                     )
-                    Surface(
-                        onClick = { showDatePicker = true },
-                        shape = RoundedCornerShape(12.dp),
-                        color = XColor.PineSoft,
-                        modifier = Modifier.align(Alignment.CenterVertically)
-                    ) {
-                        Text("选日期", style = MaterialTheme.typography.labelMedium, color = XColor.PineDeep, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
-                    }
                 }
-                OutlinedTextField(
-                    value = courseName,
-                    onValueChange = { courseName = it },
-                    label = { Text("相关课程（可选）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("图片", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary)
-                    Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            onSave(
+                                TodoEntity(
+                                    id = initial?.id ?: 0L,
+                                    title = title.trim(),
+                                    detail = detail.trim(),
+                                    dueDate = dueDate.trim(),
+                                    courseName = courseName.trim(),
+                                    priority = priority,
+                                    images = images.joinToString(","),
+                                    done = initial?.done ?: false,
+                                    source = initial?.source ?: "manual",
+                                    createdAt = initial?.createdAt ?: System.currentTimeMillis(),
+                                    completedAt = initial?.completedAt ?: 0L
+                                )
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (title.isBlank()) XColor.Track else XColor.Pine
+                ) {
+                    Text(
+                        "保存",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (title.isBlank()) XColor.InkTertiary else Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(80) },
+                label = { Text("要做什么") },
+                placeholder = { Text("例如：周五交高数作业") },
+                textStyle = MaterialTheme.typography.titleMedium,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            Text("截止日期", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary)
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("今天" to 0L, "明天" to 1L, "三天后" to 3L, "一周后" to 7L).forEach { (label, days) ->
                     Surface(
-                        onClick = { imagePicker.launch("image/*") },
+                        onClick = { quickDate(days) },
                         shape = RoundedCornerShape(10.dp),
-                        color = XColor.PineSoft
+                        color = if (dueDate == LocalDate.now().plusDays(days).toString()) XColor.PineSoft else XColor.Surface,
+                        border = BorderStroke(1.dp, if (dueDate == LocalDate.now().plusDays(days).toString()) XColor.Pine else XColor.Line)
                     ) {
-                        Text("添加图片", style = MaterialTheme.typography.labelMedium, color = XColor.PineDeep, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text("${images.size} 张", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
-                }
-                if (images.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        images.forEach { path ->
-                            JournalImageThumb(path) { images = images - path }
-                        }
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (dueDate == LocalDate.now().plusDays(days).toString()) XColor.PineDeep else XColor.InkSecondary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("重要程度", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary, modifier = Modifier.weight(1f))
-                    listOf("normal" to "普通", "high" to "重要").forEach { (value, label) ->
-                        Surface(
-                            onClick = { priority = value },
-                            shape = RoundedCornerShape(9.dp),
-                            color = if (priority == value) XColor.WheatSoft else Color.Transparent,
-                            border = BorderStroke(1.dp, if (priority == value) XColor.Wheat else XColor.Line),
-                            modifier = Modifier.padding(start = 6.dp)
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (priority == value) XColor.WheatDeep else XColor.InkSecondary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
-                        }
+                Surface(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(10.dp),
+                    color = XColor.WheatSoft,
+                    border = BorderStroke(1.dp, XColor.Wheat.copy(alpha = 0.4f))
+                ) {
+                    Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Today, contentDescription = null, tint = XColor.WheatDeep, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            dueDate.ifBlank { "选日期" },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = XColor.WheatDeep
+                        )
+                    }
+                }
+                if (dueDate.isNotBlank()) {
+                    Surface(
+                        onClick = { dueDate = "" },
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, XColor.Line)
+                    ) {
+                        Text("清除", style = MaterialTheme.typography.labelMedium, color = XColor.InkTertiary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = title.isNotBlank(),
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = detail,
+                onValueChange = { detail = it },
+                label = { Text("补充说明（可选）") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("重要程度", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary, modifier = Modifier.weight(1f))
+                listOf("normal" to "普通", "high" to "重要").forEach { (value, label) ->
+                    Surface(
+                        onClick = { priority = value },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (priority == value) XColor.WheatSoft else Color.Transparent,
+                        border = BorderStroke(1.dp, if (priority == value) XColor.Wheat else XColor.Line),
+                        modifier = Modifier.padding(start = 6.dp)
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (priority == value) XColor.WheatDeep else XColor.InkSecondary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = courseName,
+                onValueChange = { courseName = it },
+                label = { Text("相关课程（可选）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("图片", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary)
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = { imagePicker.launch("image/*") },
+                    shape = RoundedCornerShape(10.dp),
+                    color = XColor.PineSoft
+                ) {
+                    Text("添加图片", style = MaterialTheme.typography.labelMedium, color = XColor.PineDeep, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Text("${images.size} 张", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
+            }
+            if (images.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    images.forEach { path ->
+                        JournalImageThumb(path) { images = images - path }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(
                 onClick = {
                     onSave(
                         TodoEntity(
@@ -528,18 +629,21 @@ private fun TodoEditor(
                             completedAt = initial?.completedAt ?: 0L
                         )
                     )
+                },
+                enabled = title.isNotBlank(),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = XColor.Pine),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) { Text("保存待办") }
+            if (initial != null) {
+                TextButton(onClick = { onDelete(initial) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = XColor.Danger, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("删除这条待办", color = XColor.Danger)
                 }
-            ) { Text("保存") }
-        },
-        dismissButton = {
-            Row {
-                if (initial != null) {
-                    TextButton(onClick = { onDelete(initial) }) { Text("删除", color = XColor.Danger) }
-                }
-                TextButton(onClick = onDismiss) { Text("取消") }
             }
         }
-    )
+    }
     if (showDatePicker) {
         val initialMillis = runCatching {
             LocalDate.parse(dueDate.ifBlank { LocalDate.now().toString() })
@@ -772,10 +876,11 @@ private fun NoteList(notes: List<NoteEntity>, queryEmpty: Boolean, onOpen: (Note
             }
         }
         items(notes, key = { it.id }) { note ->
+            val palette = noteColors()
             Surface(
                 onClick = { onOpen(note) },
                 shape = RoundedCornerShape(18.dp),
-                color = noteColors[(note.color % noteColors.size + noteColors.size) % noteColors.size],
+                color = palette[(note.color % palette.size + palette.size) % palette.size],
                 border = BorderStroke(1.dp, XColor.Line.copy(alpha = 0.6f))
             ) {
                 Column(Modifier.padding(15.dp)) {
@@ -1170,7 +1275,8 @@ private fun NoteEditor(
 
     BackHandler { saveAndClose() }
 
-    Surface(Modifier.fillMaxSize(), color = noteColors[color % noteColors.size]) {
+    val palette = noteColors()
+    Surface(Modifier.fillMaxSize(), color = palette[(color % palette.size + palette.size) % palette.size]) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1220,7 +1326,7 @@ private fun NoteEditor(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("纸色", style = MaterialTheme.typography.labelMedium, color = XColor.InkSecondary)
                     Spacer(Modifier.width(8.dp))
-                    noteColors.forEachIndexed { index, c ->
+                    palette.forEachIndexed { index, c ->
                         Box(
                             Modifier
                                 .padding(end = 8.dp)

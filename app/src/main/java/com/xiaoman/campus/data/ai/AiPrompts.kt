@@ -211,7 +211,9 @@ object AiPrompts {
    - 所有日期必须是 YYYY-MM-DD 绝对日期，不能写“周五”这种相对词；用户没指定下周时，取最近的将来日期。
 3. todo：作业、截止日期、要交的东西、答应别人的事情。
    - title 简短明确；dueDate 绝对日期（YYYY-MM-DD，没有就留空）；courseName 尽量对上用户课表。
-4. memories：值得长期记住的稳定事实、偏好、习惯、约定（不是每句话都记）。
+4. countdown：倒数日、纪念日、生日、考试倒计时、放假倒计时。
+   - title 简短；date 是绝对日期 YYYY-MM-DD；type 取 countdown（倒数）或 anniversary（纪念日/生日）；repeatYearly 表示是否每年重复。
+5. memories：值得长期记住的稳定事实、偏好、习惯、约定（不是每句话都记）。
    - 每次最多 3 条，content 是一句自然中文，category 从 偏好/习惯/事件/约定/学习/饮食/财务/课表/专注/其他 中选，importance 1-3。
    - 不要把一次具体消费/一餐饭当成长期记忆；不要把用户随口的问题当记忆。
    - 用户说“记住……”时，必须写入 memories。
@@ -230,6 +232,8 @@ object AiPrompts {
   "schedule_summary": "",
   "todo": null,
   "todo_summary": "",
+  "countdown": null,
+  "countdown_summary": "",
   "memories": []
 }
 
@@ -241,6 +245,9 @@ schedule 示例：
 
 todo 示例：
 {"title":"交高数作业","detail":"","dueDate":"2026-12-11","courseName":"高数","priority":"normal"}
+
+countdown 示例：
+{"title":"期末考试","date":"2027-01-08","type":"countdown","note":"","repeatYearly":false}
 
 memories 示例：
 [{"content":"喜欢喝冰美式","category":"偏好","importance":2}]

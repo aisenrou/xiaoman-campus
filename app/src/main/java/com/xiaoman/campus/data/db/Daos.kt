@@ -476,3 +476,27 @@ interface PomodoroDao {
     @Query("DELETE FROM pomodoro_sessions")
     suspend fun clear()
 }
+
+@Dao
+interface CountdownDao {
+    @Query("SELECT * FROM countdowns ORDER BY pinned DESC, date ASC")
+    fun observeAll(): Flow<List<CountdownEntity>>
+
+    @Query("SELECT * FROM countdowns ORDER BY pinned DESC, date ASC")
+    suspend fun getAll(): List<CountdownEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(c: CountdownEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(list: List<CountdownEntity>)
+
+    @Update
+    suspend fun update(c: CountdownEntity)
+
+    @Delete
+    suspend fun delete(c: CountdownEntity)
+
+    @Query("DELETE FROM countdowns")
+    suspend fun clear()
+}

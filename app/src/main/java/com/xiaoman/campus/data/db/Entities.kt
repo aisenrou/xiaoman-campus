@@ -201,6 +201,21 @@ data class TodoEntity(
 )
 
 @Serializable
+@Entity(tableName = "countdowns")
+data class CountdownEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String = "",
+    val date: String = "", // yyyy-MM-dd
+    val type: String = "countdown", // countdown / anniversary
+    val note: String = "",
+    val repeatYearly: Boolean = false,
+    val color: Int = 0,
+    val pinned: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 @Entity(tableName = "auto_ledger_candidates")
 data class AutoLedgerCandidateEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

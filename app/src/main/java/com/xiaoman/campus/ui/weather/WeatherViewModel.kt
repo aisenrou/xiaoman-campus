@@ -3,6 +3,7 @@ package com.xiaoman.campus.ui.weather
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xiaoman.campus.data.AppContainer
+import com.xiaoman.campus.data.AppSettings
 import com.xiaoman.campus.data.weather.CityOption
 import com.xiaoman.campus.data.weather.WeatherInfo
 import com.xiaoman.campus.data.weather.WeatherState
@@ -13,6 +14,15 @@ import kotlinx.coroutines.launch
 
 class WeatherViewModel(private val container: AppContainer) : ViewModel() {
     val weather: StateFlow<WeatherState> = container.weatherRepository.state
+
+    private val _settings = MutableStateFlow<AppSettings?>(null)
+    val settings: StateFlow<AppSettings?> = _settings.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            container.settingsStore.flow.collect { _settings.value = it }
+        }
+    }
 
     private val _results = MutableStateFlow<List<CityOption>>(emptyList())
     val results: StateFlow<List<CityOption>> = _results.asStateFlow()

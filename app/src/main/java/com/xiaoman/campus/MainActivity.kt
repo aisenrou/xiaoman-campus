@@ -30,6 +30,18 @@ class MainActivity : ComponentActivity() {
         AppLogger.i("UI", "MainActivity 创建")
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 用户回到 App 后顺手刷新三个小组件，避免刚记完账桌面还显示旧数字。
+        com.xiaoman.campus.data.widget.WidgetRefresh.refreshAll(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 离开 App 时再刷一次，覆盖在应用内新增账本、待办、倒数日的情况。
+        com.xiaoman.campus.data.widget.WidgetRefresh.refreshAll(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

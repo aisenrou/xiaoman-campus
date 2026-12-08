@@ -67,15 +67,22 @@ import com.xiaoman.campus.ui.util.SimpleVmFactory
 fun WeatherScreen(container: AppContainer, onBack: () -> Unit) {
     val vm: WeatherViewModel = viewModel(factory = SimpleVmFactory { WeatherViewModel(container) })
     val state by vm.weather.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val searching by vm.searching.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var pickerOpen by remember { mutableStateOf(false) }
+    val cityName = settings?.weatherCity.orEmpty()
+    val hasCity = cityName.isNotBlank() || (settings?.weatherLat ?: 0.0) != 0.0
 
     LaunchedEffect(Unit) {
         vm.refreshIfNeeded()
         vm.search("")
-        if (state.data == null) pickerOpen = true
+    }
+    LaunchedEffect(state.data, settings, hasCity) {
+        if (settings == null) return@LaunchedEffect
+        // 只有真的没设置过城市时才弹选择框，避免引导页填过城市又让用户填第二次。
+        if (state.data == null && !hasCity) pickerOpen = true
     }
     LaunchedEffect(query) {
         kotlinx.coroutines.delay(400)
@@ -106,20 +113,46 @@ fun WeatherScreen(container: AppContainer, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("🌤️", fontSize = 44.sp)
                         Spacer(Modifier.height(8.dp))
-                        Text("先选一个城市", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
                         Text(
-                            if (state.error != null) state.error!! else "选好城市后，小满就能知道今天要不要提醒你带伞",
+                            if (hasCity) "天气暂时没取到" else "先选一个城市",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = XColor.Ink
+                        )
+                        Text(
+                            when {
+                                state.error != null && hasCity -> "${cityName.ifBlank { "城市" }}已保存，${state.error}"
+                                hasCity -> "城市已经保存：${cityName.ifBlank { "当前位置" }}，点下面重新获取"
+                                state.error != null -> state.error!!
+                                else -> "选好城市后，小满就能知道今天要不要提醒你带伞"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = XColor.InkSecondary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(10.dp))
-                        Surface(
-                            onClick = { pickerOpen = true },
-                            shape = RoundedCornerShape(12.dp),
-                            color = XColor.Pine
-                        ) {
-                            Text("选择城市", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (hasCity) {
+                                Surface(
+                                    onClick = { vm.refresh() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = XColor.Pine
+                                ) {
+                                    Text("重新获取", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                                }
+                            }
+                            Surface(
+                                onClick = { pickerOpen = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (hasCity) XColor.Surface else XColor.Pine,
+                                border = if (hasCity) BorderStroke(1.dp, XColor.Line) else null
+                            ) {
+                                Text(
+                                    if (hasCity) "更换城市" else "选择城市",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (hasCity) XColor.InkSecondary else Color.White,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -52,6 +52,19 @@ data class XPalette(
     val cardRadius: Dp
 )
 
+/** 一套 UI 风格，包含自己的浅色和深色版本。 */
+data class XStyle(
+    val id: String,
+    val name: String,
+    val description: String,
+    val light: XPalette,
+    val dark: XPalette
+) {
+    fun palette(isDark: Boolean): XPalette = if (isDark) dark else light
+}
+
+/* ---------------- 暖纸 ---------------- */
+
 val WarmPalette = XPalette(
     id = "warm", name = "暖纸", description = "奶油纸感，木色和松绿，最贴近现在的小满",
     pine = Color(0xFF4F7A5B), pineDeep = Color(0xFF355943), pineSoft = Color(0xFFEAF1E8), pineMist = Color(0xFFDDE9DA),
@@ -70,6 +83,27 @@ val WarmPalette = XPalette(
     ),
     isDark = false, cardRadius = 22.dp
 )
+
+val WarmDarkPalette = XPalette(
+    id = "warm", name = "暖纸 · 深色", description = "深绿底、暖金点缀，晚上看眼睛更舒服",
+    pine = Color(0xFF7FB794), pineDeep = Color(0xFFD0E6D6), pineSoft = Color(0xFF26342B), pineMist = Color(0xFF2E4034),
+    wheat = Color(0xFFD7AE70), wheatDeep = Color(0xFFF0D09A), wheatSoft = Color(0xFF3B3223),
+    cream = Color(0xFF111511), paper = Color(0xFF171B16), surface = Color(0xFF1E231D),
+    ink = Color(0xFFEDF2E9), inkSecondary = Color(0xFFA9B4A5), inkTertiary = Color(0xFF778372),
+    line = Color(0xFF343D32), track = Color(0xFF2A3228),
+    danger = Color(0xFFE18B7D), dangerSoft = Color(0xFF3A2724),
+    info = Color(0xFF8FB1CC), infoSoft = Color(0xFF26323B),
+    berry = Color(0xFFC39AB5), berrySoft = Color(0xFF352A31),
+    morning = Color(0xFF8FAF98),
+    courseColors = listOf(
+        Color(0xFF7FB794), Color(0xFFD7AE70), Color(0xFF8FB1CC),
+        Color(0xFFC99B8B), Color(0xFFB6A77F), Color(0xFFB59AC9),
+        Color(0xFF79B3B3), Color(0xFFD6A09A), Color(0xFFA3B38A)
+    ),
+    isDark = true, cardRadius = 22.dp
+)
+
+/* ---------------- 清雾 ---------------- */
 
 val MistPalette = XPalette(
     id = "mist", name = "清雾", description = "冷青和雾蓝，边角更利落，像清晨的图书馆",
@@ -90,38 +124,94 @@ val MistPalette = XPalette(
     isDark = false, cardRadius = 16.dp
 )
 
-val NightPalette = XPalette(
-    id = "night", name = "夜墨", description = "深色底、墨绿和暖金，晚上看眼睛更舒服",
-    pine = Color(0xFF7FB794), pineDeep = Color(0xFFD0E6D6), pineSoft = Color(0xFF26342B), pineMist = Color(0xFF2E4034),
-    wheat = Color(0xFFD7AE70), wheatDeep = Color(0xFFF0D09A), wheatSoft = Color(0xFF3B3223),
-    cream = Color(0xFF111511), paper = Color(0xFF171B16), surface = Color(0xFF1E231D),
-    ink = Color(0xFFEDF2E9), inkSecondary = Color(0xFFA9B4A5), inkTertiary = Color(0xFF778372),
-    line = Color(0xFF343D32), track = Color(0xFF2A3228),
-    danger = Color(0xFFE18B7D), dangerSoft = Color(0xFF3A2724),
-    info = Color(0xFF8FB1CC), infoSoft = Color(0xFF26323B),
-    berry = Color(0xFFC39AB5), berrySoft = Color(0xFF352A31),
-    morning = Color(0xFF8FAF98),
+val MistDarkPalette = XPalette(
+    id = "mist", name = "清雾 · 深色", description = "深海青与雾蓝，安静的夜色",
+    pine = Color(0xFF86C7CC), pineDeep = Color(0xFFD3EFF1), pineSoft = Color(0xFF1E3236), pineMist = Color(0xFF274146),
+    wheat = Color(0xFF8FBBD8), wheatDeep = Color(0xFFCBE5F5), wheatSoft = Color(0xFF24343F),
+    cream = Color(0xFF0E1417), paper = Color(0xFF141C20), surface = Color(0xFF1A2327),
+    ink = Color(0xFFE7F0F2), inkSecondary = Color(0xFFA3B5B9), inkTertiary = Color(0xFF74898D),
+    line = Color(0xFF2C3A3E), track = Color(0xFF243034),
+    danger = Color(0xFFE08C8C), dangerSoft = Color(0xFF3A2727),
+    info = Color(0xFF8FC3E8), infoSoft = Color(0xFF20303B),
+    berry = Color(0xFFC2A6D6), berrySoft = Color(0xFF322A3A),
+    morning = Color(0xFF8CC4C7),
     courseColors = listOf(
-        Color(0xFF7FB794), Color(0xFFD7AE70), Color(0xFF8FB1CC),
-        Color(0xFFC99B8B), Color(0xFFB6A77F), Color(0xFFB59AC9),
-        Color(0xFF79B3B3), Color(0xFFD6A09A), Color(0xFFA3B38A)
+        Color(0xFF86C7CC), Color(0xFF8FBBD8), Color(0xFFC2A6D6),
+        Color(0xFF8FC7B3), Color(0xFFB7A6CE), Color(0xFF8FC3E8),
+        Color(0xFF7FD0D3), Color(0xFFD0A9B8), Color(0xFF9FC4E0)
     ),
-    isDark = true, cardRadius = 15.dp
+    isDark = true, cardRadius = 16.dp
 )
 
-val palettes = listOf(WarmPalette, MistPalette, NightPalette)
+/* ---------------- 墨色 ---------------- */
+
+val InkPalette = XPalette(
+    id = "night", name = "墨色", description = "黑白灰与一点青，安静克制，信息更清楚",
+    pine = Color(0xFF4B5C55), pineDeep = Color(0xFF2F3C36), pineSoft = Color(0xFFE9EDEA), pineMist = Color(0xFFDCE3DF),
+    wheat = Color(0xFF8A7A62), wheatDeep = Color(0xFF6B5C46), wheatSoft = Color(0xFFF2EEE6),
+    cream = Color(0xFFF4F4F1), paper = Color(0xFFFBFBF9), surface = Color(0xFFFFFFFF),
+    ink = Color(0xFF222524), inkSecondary = Color(0xFF6C716E), inkTertiary = Color(0xFF9EA3A0),
+    line = Color(0xFFE3E4DF), track = Color(0xFFECEDE8),
+    danger = Color(0xFFB45A50), dangerSoft = Color(0xFFF6E8E6),
+    info = Color(0xFF5D7484), infoSoft = Color(0xFFE9EEF1),
+    berry = Color(0xFF7C6572), berrySoft = Color(0xFFF0EAED),
+    morning = Color(0xFF6F8078),
+    courseColors = listOf(
+        Color(0xFF5F7269), Color(0xFF8A7A62), Color(0xFF6E8190),
+        Color(0xFF9A7468), Color(0xFF7F7A6B), Color(0xFF7A7086),
+        Color(0xFF5F7F80), Color(0xFF9A7773), Color(0xFF7D8568)
+    ),
+    isDark = false, cardRadius = 12.dp
+)
+
+val InkDarkPalette = XPalette(
+    id = "night", name = "墨色 · 深色", description = "近黑纸面与青灰文字，克制但不冷",
+    pine = Color(0xFFA9C0B4), pineDeep = Color(0xFFDCE9E1), pineSoft = Color(0xFF232B27), pineMist = Color(0xFF2B352F),
+    wheat = Color(0xFFC7B08B), wheatDeep = Color(0xFFE7D6B8), wheatSoft = Color(0xFF332D24),
+    cream = Color(0xFF0C0D0C), paper = Color(0xFF131514), surface = Color(0xFF1A1D1B),
+    ink = Color(0xFFF0F2EF), inkSecondary = Color(0xFFA9B0AB), inkTertiary = Color(0xFF7A827C),
+    line = Color(0xFF2C302D), track = Color(0xFF242825),
+    danger = Color(0xFFD99A90), dangerSoft = Color(0xFF352624),
+    info = Color(0xFF9BB4C4), infoSoft = Color(0xFF232D33),
+    berry = Color(0xFFC4AAB8), berrySoft = Color(0xFF322A2F),
+    morning = Color(0xFF9BB3A5),
+    courseColors = listOf(
+        Color(0xFFA9C0B4), Color(0xFFC7B08B), Color(0xFF9BB4C4),
+        Color(0xFFC09B90), Color(0xFFB5AE93), Color(0xFFB3A6C2),
+        Color(0xFF93B8B8), Color(0xFFC9A8A4), Color(0xFFAAB694)
+    ),
+    isDark = true, cardRadius = 12.dp
+)
+
+val styles = listOf(
+    XStyle("warm", "暖纸", WarmPalette.description, WarmPalette, WarmDarkPalette),
+    XStyle("mist", "清雾", MistPalette.description, MistPalette, MistDarkPalette),
+    XStyle("night", "墨色", InkPalette.description, InkPalette, InkDarkPalette)
+)
+
+/** 兼容旧代码：默认取三套风格的浅色版本。 */
+val palettes = styles.map { it.light }
 
 object XColor {
     private var palette by mutableStateOf(WarmPalette)
+    private var style by mutableStateOf(styles.first())
+    private var dark by mutableStateOf(false)
+
     var currentTheme by mutableStateOf("warm")
         private set
 
-    fun applyTheme(id: String) {
-        val target = palettes.firstOrNull { it.id == id } ?: WarmPalette
+    fun applyTheme(id: String, darkMode: Boolean = false) {
+        val target = styles.firstOrNull { it.id == id } ?: styles.first()
         currentTheme = target.id
-        palette = target
+        style = target
+        dark = darkMode
+        palette = target.palette(darkMode)
     }
 
+    fun paletteOf(id: String, darkMode: Boolean): XPalette =
+        (styles.firstOrNull { it.id == id } ?: styles.first()).palette(darkMode)
+
+    val styleName get() = style.name
     val Pine get() = palette.pine
     val PineDeep get() = palette.pineDeep
     val PineSoft get() = palette.pineSoft
@@ -145,7 +235,7 @@ object XColor {
     val BerrySoft get() = palette.berrySoft
     val Morning get() = palette.morning
     val courseColors get() = palette.courseColors
-    val isDark get() = palette.isDark
+    val isDark get() = dark
     val cardRadius get() = palette.cardRadius
     val currentPalette get() = palette
 }

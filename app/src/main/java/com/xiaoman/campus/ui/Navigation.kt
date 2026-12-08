@@ -1,7 +1,15 @@
 package com.xiaoman.campus.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +77,7 @@ import com.xiaoman.campus.ui.food.BodyScreen
 import com.xiaoman.campus.ui.food.FoodScreen
 import com.xiaoman.campus.ui.home.HomeScreen
 import com.xiaoman.campus.ui.onboarding.OnboardingScreen
+import com.xiaoman.campus.ui.journal.CountdownScreen
 import com.xiaoman.campus.ui.journal.JournalScreen
 import com.xiaoman.campus.ui.ledger.LedgerScreen
 import com.xiaoman.campus.ui.lock.LockScreen
@@ -119,6 +128,7 @@ object Routes {
     const val THANKS = "thanks"
     const val CHANGELOG = "changelog"
     const val AUTO_LEDGER = "auto_ledger"
+    const val COUNTDOWN = "countdown"
 }
 
 @Composable
@@ -132,11 +142,17 @@ fun AppRoot(
         container.settingsStore.flow.collect {
             com.xiaoman.campus.data.schedule.SectionTimes.configure(it.sectionTimes)
             com.xiaoman.campus.data.schedule.SectionTimes.configureSpecial(it.specialPeriods)
-            XColor.applyTheme(it.uiTheme)
             settings = it
         }
     }
     val s = settings
+    if (s != null) {
+        val systemDark = isSystemInDarkTheme()
+        val dark = if (s.darkFollowSystem) systemDark else s.darkMode
+        LaunchedEffect(s.uiTheme, dark) {
+            XColor.applyTheme(s.uiTheme, dark)
+        }
+    }
     if (s == null) {
         SplashScreen()
     } else if (!s.onboarded) {
@@ -278,7 +294,39 @@ private fun AppContent(
         NavHost(
             navController = nav,
             startDestination = Routes.HOME,
-            modifier = Modifier.padding(bottom = if (showBar) inner.calculateBottomPadding() else 0.dp)
+            modifier = Modifier.padding(bottom = if (showBar) inner.calculateBottomPadding() else 0.dp),
+            enterTransition = {
+                val from = initialState.destination.route?.substringBefore("?")
+                val to = targetState.destination.route?.substringBefore("?")
+                if (from in bottomBarRoutes && to in bottomBarRoutes) {
+                    // 底部主入口之间用短淡入，不做整页横移，避免“晃”。
+                    fadeIn(tween(150))
+                } else {
+                    slideInHorizontally(
+                        animationSpec = tween(210, easing = FastOutSlowInEasing),
+                        initialOffsetX = { it / 16 }
+                    ) + fadeIn(tween(160))
+                }
+            },
+            exitTransition = { fadeOut(tween(120)) },
+            popEnterTransition = {
+                val from = initialState.destination.route?.substringBefore("?")
+                val to = targetState.destination.route?.substringBefore("?")
+                if (from in bottomBarRoutes && to in bottomBarRoutes) fadeIn(tween(140))
+                else fadeIn(tween(160))
+            },
+            popExitTransition = {
+                val from = initialState.destination.route?.substringBefore("?")
+                val to = targetState.destination.route?.substringBefore("?")
+                if (from in bottomBarRoutes && to in bottomBarRoutes) {
+                    fadeOut(tween(120))
+                } else {
+                    slideOutHorizontally(
+                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        targetOffsetX = { it / 16 }
+                    ) + fadeOut(tween(130))
+                }
+            }
         ) {
             composable(Routes.HOME) { HomeScreen(container) { route -> nav.navigate(route) } }
             composable(
@@ -307,7 +355,8 @@ private fun AppContent(
                 JournalScreen(
                     container,
                     initialAdd = (entry.arguments?.getInt("add") ?: 0) == 1,
-                    initialTab = entry.arguments?.getString("tab") ?: "diary"
+                    initialTab = entry.arguments?.getString("tab") ?: "diary",
+                    onOpenCountdown = { nav.navigate(Routes.COUNTDOWN) }
                 )
             }
             composable(Routes.CHAT) {
@@ -319,6 +368,9 @@ private fun AppContent(
                     onMemory = { nav.navigate(Routes.MEMORY) },
                     onXiaomanDiary = { nav.navigate(Routes.XIAOMAN_DIARY) }
                 )
+            }
+            composable(Routes.COUNTDOWN) {
+                CountdownScreen(container, onBack = { nav.popBackStack() })
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(container, onBack = { nav.popBackStack() }) { route -> nav.navigate(route) }
@@ -406,7 +458,15 @@ private fun XiaomanBottomBar(currentRoute: String, onNavigate: (String) -> Unit)
                         Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(XColor.Pine, XColor.Morning, XColor.Wheat))),
+                            .background(
+                                Brush.linearGradient(
+                                    if (XColor.isDark) {
+                                        listOf(XColor.PineSoft, XColor.PineMist, XColor.Track)
+                                    } else {
+                                        listOf(XColor.Pine, XColor.Morning, XColor.Wheat)
+                                    }
+                                )
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = "小满", tint = Color.White, modifier = Modifier.size(22.dp))
@@ -433,7 +493,12 @@ private fun BottomItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val alpha by animateFloatAsState(if (selected) 1f else 0.45f, label = "navAlpha")
+    val alpha by animateFloatAsState(if (selected) 1f else 0.45f, animationSpec = tween(150), label = "navAlpha")
+    val indicator by animateColorAsState(
+        targetValue = if (selected) XColor.PineSoft else Color.Transparent,
+        animationSpec = tween(150),
+        label = "navIndicator"
+    )
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -449,7 +514,7 @@ private fun BottomItem(
             Modifier
                 .size(width = 38.dp, height = 26.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (selected) XColor.PineSoft else Color.Transparent),
+                .background(indicator),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = label, tint = XColor.Pine.copy(alpha = alpha), modifier = Modifier.size(20.dp))

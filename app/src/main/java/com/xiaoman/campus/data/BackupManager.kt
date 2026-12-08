@@ -7,6 +7,7 @@ import com.xiaoman.campus.data.db.AppDatabase
 import com.xiaoman.campus.data.db.AutoLedgerCandidateEntity
 import com.xiaoman.campus.data.db.ChatActionEntity
 import com.xiaoman.campus.data.db.ChatMessageEntity
+import com.xiaoman.campus.data.db.CountdownEntity
 import com.xiaoman.campus.data.db.CourseEntity
 import com.xiaoman.campus.data.db.CustomFoodEntity
 import com.xiaoman.campus.data.db.DiaryEntity
@@ -93,6 +94,8 @@ data class BackupSettings(
     val sectionTimes: String = "",
     val specialPeriods: String = "",
     val uiTheme: String = "warm",
+    val darkFollowSystem: Boolean = true,
+    val darkMode: Boolean = false,
     val visionEnabled: Boolean = false,
     val visionUseMain: Boolean = true,
     val visionBaseUrl: String = "",
@@ -127,6 +130,7 @@ data class BackupPayload(
     val supplementLogs: List<SupplementLogEntity> = emptyList(),
     val socialLedger: List<SocialLedgerEntity> = emptyList(),
     val autoLedgerCandidates: List<AutoLedgerCandidateEntity> = emptyList(),
+    val countdowns: List<CountdownEntity> = emptyList(),
     val settings: BackupSettings? = null
 )
 
@@ -181,6 +185,7 @@ class BackupManager(
             val supplementLogs = db.supplementLogDao().getAll()
             val socialLedger = db.socialLedgerDao().getAll()
             val autoLedgerCandidates = db.autoLedgerDao().getAll()
+            val countdowns = db.countdownDao().getAll()
             val payload = BackupPayload(
                 transactions = transactions, notes = notes, diaries = diaries, customFoods = customFoods,
                 meals = meals, courses = courses, chatMessages = chats, waterLogs = waters,
@@ -189,6 +194,7 @@ class BackupManager(
                 xiaomanDiaries = xiaomanDiaries,
                 bodyMetrics = bodyMetrics, supplementLogs = supplementLogs, socialLedger = socialLedger,
                 autoLedgerCandidates = autoLedgerCandidates,
+                countdowns = countdowns,
                 settings = BackupSettings(
                     userNickname = settings.userNickname,
                     aiNickname = settings.aiNickname,
@@ -243,6 +249,8 @@ class BackupManager(
                     sectionTimes = settings.sectionTimes,
                     specialPeriods = settings.specialPeriods,
                     uiTheme = settings.uiTheme,
+                    darkFollowSystem = settings.darkFollowSystem,
+                    darkMode = settings.darkMode,
                     visionEnabled = settings.visionEnabled,
                     visionUseMain = settings.visionUseMain,
                     visionBaseUrl = settings.visionBaseUrl,
@@ -348,6 +356,7 @@ class BackupManager(
             db.supplementLogDao().clear()
             db.socialLedgerDao().clear()
             db.autoLedgerDao().clear()
+            db.countdownDao().clear()
             db.transactionDao().insertAll(payload.transactions)
             db.noteDao().insertAll(payload.notes)
             db.diaryDao().insertAll(payload.diaries)
@@ -366,6 +375,7 @@ class BackupManager(
             db.supplementLogDao().insertAll(payload.supplementLogs)
             db.socialLedgerDao().insertAll(payload.socialLedger)
             db.autoLedgerDao().insertAll(payload.autoLedgerCandidates)
+            db.countdownDao().insertAll(payload.countdowns)
         }
         var settingsRestored = false
         payload.settings?.let { s ->
@@ -446,6 +456,8 @@ class BackupManager(
             p[SK.SECTION_TIMES] = s.sectionTimes
             p[SK.SPECIAL_PERIODS] = s.specialPeriods
             p[SK.UI_THEME] = s.uiTheme
+            p[SK.DARK_FOLLOW_SYSTEM] = s.darkFollowSystem
+            p[SK.DARK_MODE] = s.darkMode
             p[SK.VISION_ENABLED] = s.visionEnabled
             p[SK.VISION_USE_MAIN] = s.visionUseMain
             p[SK.VISION_BASE_URL] = s.visionBaseUrl

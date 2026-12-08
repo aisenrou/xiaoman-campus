@@ -1,5 +1,7 @@
 package com.xiaoman.campus.ui.onboarding
 
+import android.app.Activity
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,8 +72,11 @@ import com.xiaoman.campus.data.weather.CityOption
 import com.xiaoman.campus.ui.components.PillSwitch
 import com.xiaoman.campus.ui.components.XiaomanAvatar
 import com.xiaoman.campus.ui.components.XiaomanCard
+import com.xiaoman.campus.ui.schedule.EduWebActivity
 import com.xiaoman.campus.ui.theme.XColor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun OnboardingScreen(container: AppContainer, onDone: () -> Unit) {
@@ -99,6 +105,7 @@ fun OnboardingScreen(container: AppContainer, onDone: () -> Unit) {
     var aiBaseUrl by remember { mutableStateOf("https://api.deepseek.com/v1") }
     var aiKey by remember { mutableStateOf("") }
     var aiModel by remember { mutableStateOf("deepseek-chat") }
+    var visionEnabled by remember { mutableStateOf(true) }
 
     var memoryLevel by remember { mutableStateOf("summary") }
     var maxMode by remember { mutableStateOf(true) }
@@ -119,6 +126,29 @@ fun OnboardingScreen(container: AppContainer, onDone: () -> Unit) {
                     scheduleMessage = "已导入 ${result.courses.size} 门课，之后可在课表里核对老师和教室"
                 }
             }.onFailure { scheduleMessage = "读取失败：${it.message?.take(80)}" }
+        }
+    }
+
+    val eduLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val html = result.data?.getStringExtra("html").orEmpty()
+        if (html.isBlank()) {
+            scheduleMessage = "没读到教务页面，请登录后打开课表页再试一次"
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val parsed = withContext(Dispatchers.IO) {
+                runCatching {
+                    ScheduleParsers.parse(html, "edu.html", semesterStart.ifBlank { DateUtils.semesterStartDefault() })
+                }.getOrNull()
+            }
+            if (parsed == null || parsed.courses.isEmpty()) {
+                scheduleMessage = "没有识别出课程：${parsed?.warnings?.firstOrNull() ?: "可以稍后在课表里再试"}"
+            } else {
+                container.scheduleRepository.importCourses(parsed, replace = true)
+                scheduleImported = parsed.courses.size
+                scheduleMessage = "已从教务系统导入 ${parsed.courses.size} 门课"
+            }
         }
     }
 
@@ -152,13 +182,18 @@ fun OnboardingScreen(container: AppContainer, onDone: () -> Unit) {
                     p[SK.AI_MODEL] = aiModel.trim()
                     p[SK.AI_PROTOCOL] = "openai"
                 }
+                p[SK.VISION_ENABLED] = visionEnabled
                 p[SK.MEMORY_AUTO] = true
                 p[SK.MEMORY_LEVEL] = memoryLevel
                 p[SK.MAX_MODE] = maxMode
                 p[SK.ONBOARDED] = true
             }
-            if (selectedCity != null) {
-                runCatching { container.weatherRepository.setCity(selectedCity!!.name, selectedCity!!.latitude, selectedCity!!.longitude) }
+            val city = selectedCity ?: if (cityQuery.isNotBlank()) {
+                // 用户可能只输入了城市名没点搜索结果，这里再按文字兜底解析一次。
+                runCatching { container.weatherRepository.searchCities(cityQuery).firstOrNull() }.getOrNull()
+            } else null
+            if (city != null) {
+                runCatching { container.weatherRepository.setCity(city.name, city.latitude, city.longitude) }
             }
             if (h != null && w != null && h >= 100 && w >= 25) {
                 runCatching { container.bodyMetricsRepository.add(h, w, "首次引导") }
@@ -203,13 +238,17 @@ fun OnboardingScreen(container: AppContainer, onDone: () -> Unit) {
                     2 -> CityStep(cityQuery, { cityQuery = it }, cityResults, citySearching, selectedCity, { searchCity() }) { selectedCity = it; cityQuery = it.name }
                     3 -> ScheduleStep(
                         semesterStart, { semesterStart = it }, scheduleMessage, scheduleImported,
-                        onPickFile = { schedulePicker.launch("*/*") }
+                        onPickFile = { schedulePicker.launch("*/*") },
+                        onEduLogin = { eduLauncher.launch(Intent(context, EduWebActivity::class.java)) }
                     )
-                    4 -> AiStep(aiBaseUrl, aiKey, aiModel, { aiBaseUrl = it }, { aiKey = it }, { aiModel = it }) {
+                    4 -> DeepSeekGuideStep { uriHandler.openUri("https://platform.deepseek.com") }
+                    5 -> AiStep(
+                        aiBaseUrl, aiKey, aiModel, visionEnabled,
+                        { aiBaseUrl = it }, { aiKey = it }, { aiModel = it }, { visionEnabled = it }
+                    ) {
                         aiBaseUrl = "https://api.deepseek.com/v1"
                         aiModel = "deepseek-chat"
                     }
-                    5 -> DeepSeekGuideStep { uriHandler.openUri("https://platform.deepseek.com") }
                     6 -> MemoryStep(memoryLevel, { memoryLevel = it }, maxMode, { maxMode = it })
                 }
             }
@@ -247,7 +286,7 @@ fun OnboardingScreen(container: AppContainer, onDone: () -> Unit) {
                         when {
                             step >= 6 -> "开始用小满"
                             step == 3 && scheduleImported == 0 -> "稍后导入课表"
-                            step == 4 && aiKey.isBlank() -> "暂不设置 AI"
+                            step == 5 && aiKey.isBlank() -> "暂不设置 AI"
                             else -> "继续"
                         }
                     )
@@ -410,10 +449,10 @@ private fun CityStep(
 @Composable
 private fun ScheduleStep(
     semesterStart: String, onSemesterStart: (String) -> Unit,
-    message: String?, imported: Int, onPickFile: () -> Unit
+    message: String?, imported: Int, onPickFile: () -> Unit, onEduLogin: () -> Unit
 ) {
     XiaomanCard {
-        StepTitle("把课表带进来", "现在可以先导入 ICS / 文本课表；教务系统登录导入可以进入 App 后在课表页完成。")
+        StepTitle("把课表带进来", "直接登录教务系统导入，也可以选 ICS / 文本课表；之后都能在课表里核对。")
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = semesterStart,
@@ -423,29 +462,41 @@ private fun ScheduleStep(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onEduLogin,
+            shape = RoundedCornerShape(13.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = XColor.Pine),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.size(6.dp))
+            Text("登录教务系统导入")
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = onPickFile,
             shape = RoundedCornerShape(13.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(17.dp))
+            Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(Modifier.size(6.dp))
-            Text(if (imported > 0) "重新导入课表" else "选择 ICS / 文本课表")
+            Text(if (imported > 0) "重新导入课表文件" else "选择 ICS / 文本课表")
         }
         message?.let {
             Spacer(Modifier.height(6.dp))
             Text(it, style = MaterialTheme.typography.labelSmall, color = if (imported > 0) XColor.PineDeep else XColor.WheatDeep)
         }
         Spacer(Modifier.height(8.dp))
-        Text("之后可以在「课表 → 导入」登录教务系统，逐门核对老师、教室和节次。", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
+        Text("登录后打开课表页面，点右上角「读取课表」就会自动带回来。", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
     }
 }
 
 @Composable
 private fun AiStep(
-    baseUrl: String, key: String, model: String,
+    baseUrl: String, key: String, model: String, visionEnabled: Boolean,
     onBaseUrl: (String) -> Unit, onKey: (String) -> Unit, onModel: (String) -> Unit,
+    onVision: (Boolean) -> Unit,
     onDeepSeekDefaults: () -> Unit
 ) {
     XiaomanCard {
@@ -474,6 +525,21 @@ private fun AiStep(
             label = { Text("模型名") }, singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(12.dp))
+        Surface(shape = RoundedCornerShape(14.dp), color = XColor.PineSoft.copy(alpha = 0.6f)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("开启识图", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
+                    Text(
+                        "可以发食物、账单和课表截图给小满识别；需要上面填好 API Key。之后也能在设置里开关。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = XColor.InkSecondary
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                PillSwitch(visionEnabled) { onVision(it) }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Text("软件不强制 DeepSeek；任何 OpenAI 兼容接口都可以。Key 只保存在本机。", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
     }
@@ -496,7 +562,7 @@ private fun DeepSeekGuideStep(onOpen: () -> Unit) {
             modifier = Modifier.fillMaxWidth()
         ) { Text("打开 DeepSeek 平台") }
         Spacer(Modifier.height(6.dp))
-        Text("不想接 AI 也没关系，下一步可以跳过。", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
+        Text("看完后下一步可以填 Key，也可以直接选「暂不设置 AI」。", style = MaterialTheme.typography.labelSmall, color = XColor.InkTertiary)
     }
 }
 

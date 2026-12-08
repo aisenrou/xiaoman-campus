@@ -86,7 +86,7 @@ val developerDocs = listOf(
             "INTERNET：AI、天气和识图；POST_NOTIFICATIONS：主动消息/上课提醒；RECEIVE_BOOT_COMPLETED、WAKE_LOCK：WorkManager。\n" +
             "画中画需要设备支持；屏幕固定依赖系统设置。WorkManager 在省电模式下会有延迟，所以上课提醒是“约 15 分钟”，不是精确闹钟。\n" +
             "桌面小组件使用经典 RemoteViews，兼容 Android 8+ 桌面；不同厂商桌面可能需要手动允许自启动或刷新。\n" +
-            "黑暗主题通过 XColor 全局 Palette 动态切换；首次加载会有极短默认色闪动，这是 DataStore 异步读取导致的。"
+            "三套 UI 风格（暖纸/清雾/墨色）各有浅色和深色 Palette，由 XColor.applyTheme(styleId, dark) 动态切换；深色可跟随系统或手动选择，首次加载会有极短默认色闪动，这是 DataStore 异步读取导致的。"
     ),
     DevDoc(
         "9. 备份、日志与排错",

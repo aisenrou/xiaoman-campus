@@ -1,10 +1,14 @@
 package com.xiaoman.campus.data.ai
 
 import com.xiaoman.campus.data.AppLogger
+import com.xiaoman.campus.data.DateUtils
 import com.xiaoman.campus.data.LedgerRepository
+import com.xiaoman.campus.data.ScheduleRepository
 import com.xiaoman.campus.data.SettingsStore
 import com.xiaoman.campus.data.body.BodyCalculator
+import com.xiaoman.campus.data.db.CourseEntity
 import com.xiaoman.campus.data.db.TransactionEntity
+import com.xiaoman.campus.data.schedule.SectionTimes
 import com.xiaoman.campus.data.model.FoodNutrients
 import com.xiaoman.campus.data.model.MealType
 import com.xiaoman.campus.data.model.Nutrition
@@ -24,7 +28,8 @@ class VisionRecordService(
     private val settingsStore: SettingsStore,
     private val aiClient: AiClient,
     private val quickRecordService: QuickRecordService,
-    private val ledgerRepository: LedgerRepository
+    private val ledgerRepository: LedgerRepository,
+    private val scheduleRepository: ScheduleRepository
 ) {
     suspend fun record(imageDataUrl: String, userText: String): Result<String> {
         val settings = settingsStore.current()
@@ -34,13 +39,17 @@ class VisionRecordService(
         val system = """
 你是小满的识图记录器。只输出一个 JSON 对象，不要 markdown，不要解释。
 先判断图片：
+- 课表/课程表截图（格子状、周一到周日、第 1-12 节）：kind="schedule"
 - 食物/饮料/一餐：kind="food"
 - 支付截图/账单/小票：kind="bill"
 - 其他：kind="none"
 
 JSON 结构：
 {
-  "kind":"food|bill|none",
+  "kind":"schedule|food|bill|none",
+  "schedule":{
+    "courses":[{"name":"","teacher":"","location":"","dayOfWeek":1,"startSlot":1,"endSlot":2}]
+  },
   "food":{
     "mealType":"早餐|午餐|晚餐|夜宵|奶茶|加餐|饮品",
     "amount":0,
@@ -49,6 +58,7 @@ JSON 结构：
   "bills":[{"amount":0,"direction":"expense|income","merchant":"","note":"","category":"餐饮 / 午餐"}],
   "reply":"一句自然的短话"
 }
+课表要求：dayOfWeek 用 1-7 表示周一到周日，startSlot/endSlot 是第几节；只按图片里能看到的课程填写，看不清的不要编造。
 食物要求：按图片里的份量估 grams，per100g 必填 16 项；如果图片里还有价格，填 food.amount，否则 0。
 账单要求：只识别图片里明确出现的金额、方向、商户；不要编造。
 用户身体档案：身高 ${settings.heightCm.toInt()}cm，体重 ${"%.1f".format(settings.weightKg)}kg，年龄 ${settings.age.coerceAtLeast(1)}，${if (settings.gender == "female") "女" else "男"}。
@@ -67,13 +77,62 @@ JSON 结构：
             return Result.success("")
         }
         return when (json.optString("kind")) {
-            "food" -> recordFood(json)
+            "food" -> recordFood(json, userText)
             "bill" -> recordBills(json)
+            "schedule" -> recordSchedule(json)
             else -> Result.success("")
         }
     }
 
-    private suspend fun recordFood(json: JSONObject): Result<String> {
+    /**
+     * 用户发来的是某一张课表截图：只导入到当前这一周。
+     * 不把一张周课表当成整个学期的每一周，避免把单周安排复制到所有周次。
+     */
+    private suspend fun recordSchedule(json: JSONObject): Result<String> {
+        val schedule = json.optJSONObject("schedule") ?: return Result.success("")
+        val arr = schedule.optJSONArray("courses") ?: return Result.success("")
+        if (arr.length() == 0) return Result.success("")
+        val settings = settingsStore.current()
+        val week = DateUtils.currentWeek(settings.semesterStart, settings.totalWeeks)
+        val slotMax = SectionTimes.sections.size.coerceAtLeast(1)
+        val existing = scheduleRepository.getAll()
+        val seen = existing.map {
+            "${it.name}|${it.dayOfWeek}|${it.startSlot}|${it.endSlot}|${it.startWeek}|${it.endWeek}"
+        }.toMutableSet()
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("name").trim()
+            if (name.isBlank()) continue
+            val day = o.optInt("dayOfWeek", 1).coerceIn(1, 7)
+            val start = o.optInt("startSlot", 1).coerceIn(1, slotMax)
+            val end = o.optInt("endSlot", start + 1).coerceIn(start, slotMax)
+            if (!seen.add("$name|$day|$start|$end|$week|$week")) continue
+            scheduleRepository.add(
+                CourseEntity(
+                    name = name.take(40),
+                    teacher = o.optString("teacher").trim().take(20),
+                    location = o.optString("location").trim().take(24),
+                    dayOfWeek = day,
+                    startSlot = start,
+                    endSlot = end,
+                    startWeek = week,
+                    endWeek = week,
+                    weekType = "ALL",
+                    color = 0,
+                    note = "识图导入"
+                )
+            )
+            added++
+        }
+        return if (added == 0) {
+            Result.success("这些课已经都在第 $week 周了，没有重复导入")
+        } else {
+            Result.success("已识图导入 $added 门课到第 $week 周（只影响这一周，不会套用到其他周）")
+        }
+    }
+
+    private suspend fun recordFood(json: JSONObject, userText: String): Result<String> {
         val food = json.optJSONObject("food") ?: return Result.success("")
         val itemsJson = food.optJSONArray("items") ?: return Result.success("")
         val items = mutableListOf<ParsedFood>()
@@ -97,7 +156,8 @@ JSON 结构：
         }
         if (items.isEmpty()) return Result.success("")
         val mealType = MealType.from(food.optString("mealType", MealType.atHour(java.time.LocalTime.now().hour).label))
-        val amount = food.optDouble("amount", 0.0)
+        // 图片里没写价格时，允许从配文里补金额，避免跳过文字解析后这顿饭的花销丢失。
+        val amount = food.optDouble("amount", 0.0).takeIf { it > 0.0 } ?: parseTextAmount(userText)
         val now = System.currentTimeMillis()
         val meal = ParsedMeal(mealType = mealType.label, items = items, time = now)
         val ledger = if (amount > 0) ParsedLedger(
@@ -151,6 +211,20 @@ JSON 结构：
             total += amount
         }
         return if (count == 0) Result.success("") else Result.success("识图记下 $count 笔账单，共 ¥${"%.2f".format(total)}")
+    }
+
+    private fun parseTextAmount(text: String): Double {
+        if (text.isBlank()) return 0.0
+        val patterns = listOf(
+            Regex("(?:花了|花费|花|付款|支付|价格|一共|共)\\s*[¥￥]?\\s*([0-9]+(?:\\.[0-9]{1,2})?)"),
+            Regex("[¥￥]\\s*([0-9]+(?:\\.[0-9]{1,2})?)")
+        )
+        patterns.forEach { regex ->
+            regex.find(text)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.let {
+                if (it > 0.0 && it < 200000.0) return it
+            }
+        }
+        return 0.0
     }
 
     private fun toNutrients(o: JSONObject): FoodNutrients = FoodNutrients(

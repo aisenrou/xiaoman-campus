@@ -2,12 +2,14 @@ package com.xiaoman.campus.data.ai
 
 import com.xiaoman.campus.data.AppLogger
 import com.xiaoman.campus.data.ChatActionRepository
+import com.xiaoman.campus.data.CountdownRepository
 import com.xiaoman.campus.data.DateUtils
 import com.xiaoman.campus.data.FoodRepository
 import com.xiaoman.campus.data.LedgerRepository
 import com.xiaoman.campus.data.ScheduleRepository
 import com.xiaoman.campus.data.TodoRepository
 import com.xiaoman.campus.data.db.ChatActionEntity
+import com.xiaoman.campus.data.db.CountdownEntity
 import com.xiaoman.campus.data.db.ScheduleExceptionEntity
 import com.xiaoman.campus.data.db.TodoEntity
 import com.xiaoman.campus.data.model.QuickParseResult
@@ -22,7 +24,8 @@ class ChatActionExecutor(
     private val todoRepository: TodoRepository,
     private val actionRepository: ChatActionRepository,
     private val ledgerRepository: LedgerRepository,
-    private val foodRepository: FoodRepository
+    private val foodRepository: FoodRepository,
+    private val countdownRepository: CountdownRepository
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -99,6 +102,19 @@ class ChatActionExecutor(
                     )
                 )
                 "已记到待办：${p.title}"
+            }
+            "countdown" -> {
+                val p = json.decodeFromString<ChatCountdownPayload>(action.payload)
+                countdownRepository.add(
+                    CountdownEntity(
+                        title = p.title,
+                        date = p.date,
+                        type = if (p.type == "anniversary") "anniversary" else "countdown",
+                        note = p.note,
+                        repeatYearly = p.repeatYearly
+                    )
+                )
+                "已记到${if (p.type == "anniversary") "纪念日" else "倒数日"}：${p.title}"
             }
             else -> error("未知动作类型")
         }

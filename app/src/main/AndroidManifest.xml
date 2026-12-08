@@ -61,15 +61,37 @@
             </intent-filter>
         </service>
         <receiver
-            android:name=".data.widget.TodayWidgetProvider"
+            android:name=".data.widget.ScheduleWidgetProvider"
             android:exported="true"
-            android:label="小满今日">
+            android:label="小满课表">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/today_widget_info" />
+                android:resource="@xml/schedule_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".data.widget.ExpenseWidgetProvider"
+            android:exported="true"
+            android:label="小满今日花费">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/expense_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".data.widget.CountdownWidgetProvider"
+            android:exported="true"
+            android:label="小满倒数日">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_info" />
         </receiver>
     </application>
 </manifest>

@@ -44,21 +44,30 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 else -> content
             }
             container.chatRepository.addUser(shown)
-            val assistantReply = if (imageDataUrl != null) visionReply(imageDataUrl, content) else reply()
-            extractActions(content, assistantReply)
+            if (imageDataUrl != null) {
+                val outcome = visionReply(imageDataUrl, content)
+                // 图片已经由视觉记录写进饮食/账本/课表时，跳过同一句文字的饮食/账本动作，
+                // 否则“炸鸡图片 + 我吃了炸鸡花了33.3”会被记成两份；待办、课表和记忆仍照常提取。
+                extractActions(content, outcome.text, skipQuickRecord = outcome.recorded)
+            } else {
+                extractActions(content, reply())
+            }
         }
     }
 
-    private suspend fun visionReply(imageDataUrl: String, text: String): String? {
-        if (sending.value) return null
+    private data class VisionOutcome(val text: String? = null, val recorded: Boolean = false)
+
+    private suspend fun visionReply(imageDataUrl: String, text: String): VisionOutcome {
+        if (sending.value) return VisionOutcome()
         sending.value = true
         container.proactiveService.chatBusy = true
         var assistantText: String? = null
+        var recorded = false
         try {
             val s = container.settingsStore.current()
             if (!s.visionEnabled) {
                 container.chatRepository.addAssistant("识图还没开。去「我的 → AI 设置 → 识图」打开一下。", error = true)
-                return null
+                return VisionOutcome()
             }
             val contextText = if (s.chatContextEnabled) {
                 runCatching { container.contextBuilder.build(s, text) }
@@ -94,6 +103,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         container.visionRecordService.record(imageDataUrl, text)
                     }.onSuccess { rec ->
                         rec.getOrNull()?.takeIf { it.isNotBlank() }?.let {
+                            recorded = true
                             container.chatRepository.addSystem("识图记录：$it")
                         }
                     }.onFailure {
@@ -117,13 +127,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             sending.value = false
             container.proactiveService.chatBusy = false
         }
-        return assistantText
+        return VisionOutcome(assistantText, recorded)
     }
 
-    private suspend fun extractActions(content: String, assistantReply: String?) {
+    private suspend fun extractActions(content: String, assistantReply: String?, skipQuickRecord: Boolean = false) {
         val settings = container.settingsStore.current()
         if (!settings.chatDataEnabled && !settings.memoryAutoExtract) return
-        val actions = runCatching { container.chatActionService.extractAndStore(content, assistantReply) }
+        val actions = runCatching {
+            container.chatActionService.extractAndStore(content, assistantReply, skipQuickRecord = skipQuickRecord)
+        }
             .getOrElse {
                 AppLogger.w("Chat", "提取生活数据失败：${it.message}")
                 emptyList()

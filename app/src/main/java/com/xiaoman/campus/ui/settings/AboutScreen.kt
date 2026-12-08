@@ -128,7 +128,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenThanks: () -> Unit, onOpenChangelog: (
                         Text("致谢名单", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
                     }
                     Spacer(Modifier.height(5.dp))
-                    Text("hy:五彩星空", style = MaterialTheme.typography.labelMedium, color = XColor.Ink, fontWeight = FontWeight.SemiBold)
+                    Text("hy:五彩星空 · hy:盼子鸭", style = MaterialTheme.typography.labelMedium, color = XColor.Ink, fontWeight = FontWeight.SemiBold)
                     Text("感谢认真提出意见的人", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
                     Text("查看更多 →", style = MaterialTheme.typography.labelSmall, color = XColor.WheatDeep)
                 }
@@ -160,7 +160,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenThanks: () -> Unit, onOpenChangelog: (
                     Spacer(Modifier.padding(horizontal = 5.dp))
                     Column(Modifier.weight(1f)) {
                         Text("开发日志", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
-                        Text("从 1.0.0 到 1.4.2，每一次改动都记在这里", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                        Text("从 1.0.0 到 1.4.3，每一次改动都记在这里", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
                     }
                     Text("查看", style = MaterialTheme.typography.labelMedium, color = XColor.WheatDeep)
                 }

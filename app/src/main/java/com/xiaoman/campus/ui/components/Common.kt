@@ -253,7 +253,7 @@ fun RingProgress(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit = {}
 ) {
-    val animated by animateFloatAsState(targetValue = progress.coerceIn(0f, 1f), animationSpec = tween(600), label = "ring")
+    val animated by animateFloatAsState(targetValue = progress.coerceIn(0f, 1f), animationSpec = tween(380), label = "ring")
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val strokePx = stroke.toPx()
@@ -290,7 +290,7 @@ fun DonutChart(
     center: @Composable () -> Unit = {}
 ) {
     val total = data.sumOf { it.second }.takeIf { it > 0 } ?: 1.0
-    val animated by animateFloatAsState(targetValue = 1f, animationSpec = tween(700), label = "donut")
+    val animated by animateFloatAsState(targetValue = 1f, animationSpec = tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "donut")
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val strokePx = stroke.toPx()
@@ -333,7 +333,7 @@ fun DailyBarChart(
     highlightDay: Int = -1
 ) {
     val maxValue = max(values.values.maxOrNull() ?: 0.0, 1.0)
-    val animated by animateFloatAsState(targetValue = 1f, animationSpec = tween(600), label = "bars")
+    val animated by animateFloatAsState(targetValue = 1f, animationSpec = tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "bars")
     Canvas(modifier.fillMaxWidth().height(height)) {
         val gap = 3.dp.toPx()
         val barWidth = ((size.width - gap * (days - 1)) / days).coerceAtLeast(2f)
@@ -520,7 +520,7 @@ fun PillSwitch(
 
 @Composable
 fun CrossfadeNumber(value: String, style: androidx.compose.ui.text.TextStyle) {
-    Crossfade(targetState = value, label = "number") { v ->
+    Crossfade(targetState = value, animationSpec = tween(160), label = "number") { v ->
         Text(v, style = style, color = XColor.Ink, fontWeight = FontWeight.SemiBold)
     }
 }

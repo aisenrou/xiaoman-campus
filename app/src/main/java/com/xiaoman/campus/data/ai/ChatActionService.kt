@@ -52,6 +52,15 @@ data class ChatTodoPayload(
     val priority: String = "normal"
 )
 
+@Serializable
+data class ChatCountdownPayload(
+    val title: String = "",
+    val date: String = "",
+    val type: String = "countdown", // countdown / anniversary
+    val note: String = "",
+    val repeatYearly: Boolean = false
+)
+
 class ChatActionService(
     private val settingsStore: SettingsStore,
     private val aiClient: AiClient,
@@ -63,7 +72,11 @@ class ChatActionService(
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
 
-    suspend fun extractAndStore(userText: String, assistantReply: String? = null): List<ChatActionEntity> {
+    suspend fun extractAndStore(
+        userText: String,
+        assistantReply: String? = null,
+        skipQuickRecord: Boolean = false
+    ): List<ChatActionEntity> {
         val text = userText.trim()
         if (text.length < 2) return emptyList()
         val settings = settingsStore.current()
@@ -119,7 +132,9 @@ class ChatActionService(
         }
 
         val stored = mutableListOf<ChatActionEntity>()
-        actions.forEach { action ->
+        // 图片已经写过饮食/账本时，只跳过重复的 quick_record，待办、课表、倒数日和记忆继续处理。
+        val finalActions = if (skipQuickRecord) actions.filter { it.type != "quick_record" } else actions
+        finalActions.forEach { action ->
             val id = actionRepository.insert(action)
             AppLogger.i("ChatAction", "待确认动作：${action.type} · ${action.summary}")
             if (id > 0) stored.add(action.copy(id = id))
@@ -245,6 +260,27 @@ class ChatActionService(
                     ChatActionEntity(
                         type = "todo",
                         summary = obj.optString("todo_summary").ifBlank { "待办：${payload.title}" + if (payload.dueDate.isNotBlank()) "（${payload.dueDate}）" else "" },
+                        payload = json.encodeToString(payload),
+                        sourceText = text
+                    )
+                )
+            }
+        }
+        obj.optJSONObject("countdown")?.let { c ->
+            val payload = ChatCountdownPayload(
+                title = c.optString("title").trim(),
+                date = normalizeDate(c.optString("date")),
+                type = if (c.optString("type") == "anniversary") "anniversary" else "countdown",
+                note = c.optString("note"),
+                repeatYearly = c.optBoolean("repeatYearly", false)
+            )
+            if (payload.title.isNotBlank() && payload.date.isNotBlank()) {
+                actions.add(
+                    ChatActionEntity(
+                        type = "countdown",
+                        summary = obj.optString("countdown_summary").ifBlank {
+                            "${if (payload.type == "anniversary") "纪念日" else "倒数日"}：${payload.title}（${payload.date}）"
+                        },
                         payload = json.encodeToString(payload),
                         sourceText = text
                     )

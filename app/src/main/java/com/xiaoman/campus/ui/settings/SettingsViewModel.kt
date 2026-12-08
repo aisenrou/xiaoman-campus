@@ -45,4 +45,22 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             AppLogger.i("Settings", "开发者模式：${if (enabled) "开启" else "关闭"}")
         }
     }
+
+    fun setDarkFollowSystem(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsStore.edit { p ->
+                p[SK.DARK_FOLLOW_SYSTEM] = enabled
+                if (!enabled) p[SK.DARK_MODE] = com.xiaoman.campus.ui.theme.XColor.isDark
+            }
+        }
+    }
+
+    fun setDarkMode(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsStore.edit { p ->
+                p[SK.DARK_FOLLOW_SYSTEM] = false
+                p[SK.DARK_MODE] = enabled
+            }
+        }
+    }
 }

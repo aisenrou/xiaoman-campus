@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -348,12 +349,21 @@ fun SettingsScreen(
                 DividerLine()
                 SettingRow(
                     title = "外观主题",
-                    subtitle = "暖纸 / 清雾 / 夜墨，三套完全不同的颜色和圆角",
+                    subtitle = "暖纸 / 清雾 / 墨色，每套都有深色",
                     icon = Icons.Rounded.Palette,
                     iconTint = XColor.WheatDeep,
                     iconBg = XColor.WheatSoft,
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
                     onClick = { onNavigate("theme") }
+                )
+                DividerLine()
+                SettingRow(
+                    title = "深色模式跟随系统",
+                    subtitle = if (settings.darkFollowSystem) "系统切深色时自动跟随" else "已关闭，可在外观主题里手动切换",
+                    icon = Icons.Rounded.DarkMode,
+                    iconTint = XColor.Info,
+                    iconBg = XColor.InfoSoft,
+                    trailing = { PillSwitch(settings.darkFollowSystem) { vm.setDarkFollowSystem(it) } }
                 )
             }
         }

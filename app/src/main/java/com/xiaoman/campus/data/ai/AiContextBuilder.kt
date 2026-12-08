@@ -1,6 +1,7 @@
 package com.xiaoman.campus.data.ai
 
 import com.xiaoman.campus.data.AppSettings
+import com.xiaoman.campus.data.CountdownRepository
 import com.xiaoman.campus.data.DateUtils
 import com.xiaoman.campus.data.FoodRepository
 import com.xiaoman.campus.data.JournalRepository
@@ -24,6 +25,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
@@ -39,7 +41,8 @@ class AiContextBuilder(
     private val pomodoroManager: PomodoroManager,
     private val xiaomanDiaryRepository: XiaomanDiaryRepository,
     private val supplementRepository: SupplementRepository,
-    private val socialLedgerRepository: SocialLedgerRepository
+    private val socialLedgerRepository: SocialLedgerRepository,
+    private val countdownRepository: CountdownRepository
 ) {
     suspend fun build(settings: AppSettings, query: String = ""): String = runCatching {
         val now = LocalDateTime.now()
@@ -85,6 +88,9 @@ class AiContextBuilder(
         val pendingTodos = todoRepository.pending()
             .sortedWith(compareBy({ it.dueDate.ifBlank { "9999-12-31" } }, { if (it.priority == "high") 0 else 1 }))
             .take(5)
+        val countdowns = countdownRepository.getAll()
+            .sortedWith(compareBy({ it.pinned.not() }, { it.date }))
+            .take(6)
         val focusToday = pomodoroRepository.getAll().filter {
             it.startedAt >= todayStart && it.startedAt < todayStart + 86_400_000L
         }
@@ -219,6 +225,19 @@ class AiContextBuilder(
             if (pendingTodos.isNotEmpty()) {
                 appendLine("待办：" + pendingTodos.joinToString("；") {
                     it.title + if (it.dueDate.isNotBlank()) "（${it.dueDate}）" else ""
+                })
+            }
+            if (countdowns.isNotEmpty()) {
+                appendLine("倒数日/纪念日：" + countdowns.joinToString("；") {
+                    val target = runCatching { LocalDate.parse(it.date) }.getOrNull()
+                    val days = target?.let { d -> ChronoUnit.DAYS.between(today, d) }
+                    val label = if (it.type == "anniversary") "纪念日" else "倒数"
+                    val dayText = when {
+                        days == null -> ""
+                        days >= 0 -> "，还有 $days 天"
+                        else -> "，已过去 ${-days} 天"
+                    }
+                    "${it.title}（$label ${it.date}$dayText）"
                 })
             }
             if (focusMinutes > 0 || activeFocus.isRunning) {
