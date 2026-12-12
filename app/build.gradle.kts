@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.xiaoman.campus"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.xiaoman.campus"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.4.3"
+        versionCode = 17
+        versionName = "1.6.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -72,6 +72,7 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
 
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha12")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jsoup:jsoup:1.17.2")

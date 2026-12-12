@@ -194,6 +194,8 @@ fun OnboardingScreen(container: AppContainer, onDone: () -> Unit) {
             } else null
             if (city != null) {
                 runCatching { container.weatherRepository.setCity(city.name, city.latitude, city.longitude) }
+                // 引导页写完后立刻拉一次天气，主页不用等下次启动才更新。
+                runCatching { container.weatherRepository.ensureFresh() }
             }
             if (h != null && w != null && h >= 100 && w >= 25) {
                 runCatching { container.bodyMetricsRepository.add(h, w, "首次引导") }

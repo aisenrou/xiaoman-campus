@@ -41,8 +41,10 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,10 +75,20 @@ import com.xiaoman.campus.ui.components.DividerLine
 import com.xiaoman.campus.ui.components.PillSwitch
 import com.xiaoman.campus.ui.components.SettingRow
 import com.xiaoman.campus.ui.components.Tag
+import com.xiaoman.campus.ui.components.UserAvatar
 import com.xiaoman.campus.ui.components.XiaomanAvatar
 import com.xiaoman.campus.ui.components.XiaomanCard
 import com.xiaoman.campus.ui.theme.XColor
 import com.xiaoman.campus.ui.util.SimpleVmFactory
+
+private fun copyPickedImage(context: android.content.Context, uri: android.net.Uri, prefix: String): String? =
+    runCatching {
+        val file = java.io.File(context.filesDir, "${prefix}_${System.currentTimeMillis()}.img")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        }
+        file.absolutePath.takeIf { file.length() > 0 }
+    }.getOrNull()
 
 @Composable
 fun SettingsScreen(
@@ -94,6 +106,39 @@ fun SettingsScreen(
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         vm.setClassReminder(granted)
         if (!granted) Toast.makeText(context, "没有通知权限，开启不了上课提醒", Toast.LENGTH_SHORT).show()
+    }
+    val userAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val path = copyPickedImage(context, uri, "user_avatar")
+            if (path != null) {
+                vm.setUserAvatar(path)
+                Toast.makeText(context, "我的头像换好了", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "图片没读出来，换一张试试", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val aiAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val path = copyPickedImage(context, uri, "xiaoman_avatar")
+            if (path != null) {
+                vm.setAiAvatar(path)
+                Toast.makeText(context, "小满的头像换好了", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "图片没读出来，换一张试试", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val path = copyPickedImage(context, uri, "home_background")
+            if (path != null) {
+                vm.setHomeBackground(path)
+                Toast.makeText(context, "主页背景换好了", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "图片没读出来，换一张试试", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     fun toggleClassReminder(enabled: Boolean) {
@@ -122,17 +167,7 @@ fun SettingsScreen(
         item {
             XiaomanCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(56.dp).clip(CircleShape).background(XColor.PineSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            settings.userNickname.take(1).ifBlank { "小" },
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = XColor.Pine,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    UserAvatar(56.dp, settings.userAvatarPath, settings.userNickname)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(settings.userNickname, style = MaterialTheme.typography.titleLarge, color = XColor.Ink)
@@ -202,7 +237,7 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingGroup("生活") {
+            SettingGroup("学习与课程") {
                 SettingRow(
                     title = "课表",
                     subtitle = "${settings.totalWeeks} 周 · 支持 ICS / 教务系统导入",
@@ -224,8 +259,32 @@ fun SettingsScreen(
                 )
                 DividerLine()
                 SettingRow(
+                    title = "上课提醒",
+                    subtitle = "课前约 15 分钟通过通知提醒；需允许通知",
+                    icon = Icons.Rounded.NotificationsActive,
+                    iconTint = XColor.WheatDeep,
+                    iconBg = XColor.WheatSoft,
+                    trailing = {
+                        PillSwitch(settings.classReminderEnabled) { toggleClassReminder(it) }
+                    }
+                )
+                DividerLine()
+                SettingRow(
+                    title = "番茄钟",
+                    subtitle = "锁屏专注、小窗计时和专注记录",
+                    icon = Icons.Rounded.Timer,
+                    iconTint = XColor.WheatDeep,
+                    iconBg = XColor.WheatSoft,
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
+                    onClick = { onNavigate("focus") }
+                )
+            }
+        }
+        item {
+            SettingGroup("生活与记账") {
+                SettingRow(
                     title = "通知自动记账",
-                    subtitle = "从支付通知生成待确认条目 · 默认关闭 · 准确性有限",
+                    subtitle = "可选先审核或直接入账 · 默认关闭 · 准确性有限",
                     icon = Icons.Rounded.NotificationsActive,
                     iconTint = XColor.WheatDeep,
                     iconBg = XColor.WheatSoft,
@@ -244,17 +303,6 @@ fun SettingsScreen(
                 )
                 DividerLine()
                 SettingRow(
-                    title = "上课提醒",
-                    subtitle = "课前约 15 分钟通过通知提醒；需允许通知",
-                    icon = Icons.Rounded.NotificationsActive,
-                    iconTint = XColor.WheatDeep,
-                    iconBg = XColor.WheatSoft,
-                    trailing = {
-                        PillSwitch(settings.classReminderEnabled) { toggleClassReminder(it) }
-                    }
-                )
-                DividerLine()
-                SettingRow(
                     title = "身体数据",
                     subtitle = "维生素、矿物质和最近 7 天",
                     icon = Icons.Rounded.FavoriteBorder,
@@ -262,16 +310,6 @@ fun SettingsScreen(
                     iconBg = XColor.DangerSoft,
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
                     onClick = { onNavigate("body") }
-                )
-                DividerLine()
-                SettingRow(
-                    title = "番茄钟",
-                    subtitle = "锁屏专注、小窗计时和专注记录",
-                    icon = Icons.Rounded.Timer,
-                    iconTint = Color(0xFFC26A3D),
-                    iconBg = Color(0xFFFFF0E2),
-                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
-                    onClick = { onNavigate("focus") }
                 )
                 DividerLine()
                 SettingRow(
@@ -292,16 +330,6 @@ fun SettingsScreen(
                     iconBg = XColor.WheatSoft,
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
                     onClick = { showCalorieTarget = true }
-                )
-                DividerLine()
-                SettingRow(
-                    title = "AI 速记",
-                    subtitle = "一句话同时记账和记饮食",
-                    icon = Icons.Rounded.StickyNote2,
-                    iconTint = XColor.WheatDeep,
-                    iconBg = XColor.WheatSoft,
-                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
-                    onClick = { onNavigate("quick") }
                 )
             }
         }
@@ -346,7 +374,10 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
                     onClick = { onNavigate("xiaoman_diary") }
                 )
-                DividerLine()
+            }
+        }
+        item {
+            SettingGroup("外观与桌面") {
                 SettingRow(
                     title = "外观主题",
                     subtitle = "暖纸 / 清雾 / 墨色，每套都有深色",
@@ -358,6 +389,50 @@ fun SettingsScreen(
                 )
                 DividerLine()
                 SettingRow(
+                    title = "我的头像",
+                    subtitle = if (settings.userAvatarPath.isBlank()) "默认用昵称首字，可以换成自己的图" else "已设置，首页和聊天都会显示",
+                    icon = Icons.Rounded.Person,
+                    iconTint = XColor.Berry,
+                    iconBg = XColor.BerrySoft,
+                    trailing = { Text(if (settings.userAvatarPath.isBlank()) "选择" else "更换", style = MaterialTheme.typography.labelSmall, color = XColor.Pine) },
+                    onClick = { userAvatarPicker.launch("image/*") }
+                )
+                DividerLine()
+                SettingRow(
+                    title = "小满的头像",
+                    subtitle = if (settings.aiAvatarPath.isBlank()) "默认小满图标，可以换成喜欢的图" else "已设置，聊天、首页和锁屏都会显示",
+                    icon = Icons.Rounded.AutoAwesome,
+                    iconTint = XColor.Pine,
+                    iconBg = XColor.PineSoft,
+                    trailing = { Text(if (settings.aiAvatarPath.isBlank()) "选择" else "更换", style = MaterialTheme.typography.labelSmall, color = XColor.Pine) },
+                    onClick = { aiAvatarPicker.launch("image/*") }
+                )
+                DividerLine()
+                SettingRow(
+                    title = "主页背景",
+                    subtitle = if (settings.homeBackgroundPath.isBlank()) "默认纯色背景，可以放一张自己的图" else "已设置，首页会显示这张图",
+                    icon = Icons.Rounded.Palette,
+                    iconTint = XColor.WheatDeep,
+                    iconBg = XColor.WheatSoft,
+                    trailing = {
+                        if (settings.homeBackgroundPath.isBlank()) {
+                            Text("选择", style = MaterialTheme.typography.labelSmall, color = XColor.Pine)
+                        } else {
+                            Text(
+                                "清除",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = XColor.InkTertiary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { vm.setHomeBackground("") }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                    },
+                    onClick = { backgroundPicker.launch("image/*") }
+                )
+                DividerLine()
+                SettingRow(
                     title = "深色模式跟随系统",
                     subtitle = if (settings.darkFollowSystem) "系统切深色时自动跟随" else "已关闭，可在外观主题里手动切换",
                     icon = Icons.Rounded.DarkMode,
@@ -365,10 +440,20 @@ fun SettingsScreen(
                     iconBg = XColor.InfoSoft,
                     trailing = { PillSwitch(settings.darkFollowSystem) { vm.setDarkFollowSystem(it) } }
                 )
+                DividerLine()
+                SettingRow(
+                    title = "桌面小组件",
+                    subtitle = "课表 / 今日花费 / 倒数日，三个独立组件",
+                    icon = Icons.Rounded.Widgets,
+                    iconTint = XColor.Pine,
+                    iconBg = XColor.PineSoft,
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
+                    onClick = { onNavigate("widgets") }
+                )
             }
         }
         item {
-            SettingGroup("隐私与安全") {
+            SettingGroup("隐私与数据") {
                 SettingRow(
                     title = "锁屏密码与手势",
                     subtitle = when {
@@ -381,6 +466,26 @@ fun SettingsScreen(
                     iconBg = XColor.BerrySoft,
                     trailing = { Tag(if (settings.lockEnabled) "已开启" else "未开启", if (settings.lockEnabled) XColor.PineSoft else XColor.Track, if (settings.lockEnabled) XColor.PineDeep else XColor.InkSecondary) },
                     onClick = { onNavigate("security") }
+                )
+                DividerLine()
+                SettingRow(
+                    title = "备份与恢复",
+                    subtitle = if (settings.autoBackupEnabled) "每日 ${settings.autoBackupHour}:00 自动打包 ZIP" else "自动备份已关闭",
+                    icon = Icons.Rounded.Backup,
+                    iconTint = XColor.Pine,
+                    iconBg = XColor.PineSoft,
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
+                    onClick = { onNavigate("backup") }
+                )
+                DividerLine()
+                SettingRow(
+                    title = "运行日志",
+                    subtitle = "看报错、任务和请求记录",
+                    icon = Icons.Rounded.BugReport,
+                    iconTint = XColor.WheatDeep,
+                    iconBg = XColor.WheatSoft,
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
+                    onClick = { onNavigate("logs") }
                 )
             }
         }
@@ -405,30 +510,17 @@ fun SettingsScreen(
                         trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
                         onClick = { onNavigate("developer") }
                     )
+                    DividerLine()
+                    SettingRow(
+                        title = "健康数据（实验）",
+                        subtitle = "目前无法正常使用：多数小米/华为机型读不到，仅作测试",
+                        icon = Icons.Rounded.FavoriteBorder,
+                        iconTint = XColor.InkTertiary,
+                        iconBg = XColor.Track,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
+                        onClick = { onNavigate("health") }
+                    )
                 }
-            }
-        }
-        item {
-            SettingGroup("数据") {
-                SettingRow(
-                    title = "备份与恢复",
-                    subtitle = if (settings.autoBackupEnabled) "每日 ${settings.autoBackupHour}:00 自动打包 ZIP" else "自动备份已关闭",
-                    icon = Icons.Rounded.Backup,
-                    iconTint = XColor.Pine,
-                    iconBg = XColor.PineSoft,
-                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
-                    onClick = { onNavigate("backup") }
-                )
-                DividerLine()
-                SettingRow(
-                    title = "运行日志",
-                    subtitle = "看报错、任务和请求记录",
-                    icon = Icons.Rounded.BugReport,
-                    iconTint = XColor.WheatDeep,
-                    iconBg = XColor.WheatSoft,
-                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = XColor.InkTertiary, modifier = Modifier.size(16.dp)) },
-                    onClick = { onNavigate("logs") }
-                )
             }
         }
         item {

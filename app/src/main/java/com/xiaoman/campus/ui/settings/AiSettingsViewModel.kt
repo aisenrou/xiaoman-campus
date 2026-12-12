@@ -39,7 +39,12 @@ data class AiConfigInput(
     val visionUseMain: Boolean = true,
     val visionBaseUrl: String = "",
     val visionApiKey: String = "",
-    val visionModel: String = ""
+    val visionModel: String = "",
+    val voiceInputEnabled: Boolean = false,
+    val voiceUseMain: Boolean = false,
+    val voiceBaseUrl: String = "",
+    val voiceApiKey: String = "",
+    val voiceModel: String = "whisper-1"
 )
 
 data class AiSettingsUiState(
@@ -128,6 +133,11 @@ class AiSettingsViewModel(private val container: AppContainer) : ViewModel() {
             p[SK.VISION_BASE_URL] = input.visionBaseUrl.trim()
             p[SK.VISION_API_KEY] = input.visionApiKey.trim()
             p[SK.VISION_MODEL] = input.visionModel.trim()
+            p[SK.VOICE_INPUT_ENABLED] = input.voiceInputEnabled
+            p[SK.VOICE_USE_MAIN] = input.voiceUseMain
+            p[SK.VOICE_BASE_URL] = input.voiceBaseUrl.trim()
+            p[SK.VOICE_API_KEY] = input.voiceApiKey.trim()
+            p[SK.VOICE_MODEL] = input.voiceModel.trim()
         }
         container.rescheduleWork(container.settingsStore.current())
         if (input.maxMode) {

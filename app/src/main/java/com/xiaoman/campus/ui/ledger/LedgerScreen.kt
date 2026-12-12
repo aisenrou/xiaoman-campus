@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Button
@@ -84,6 +86,7 @@ import com.xiaoman.campus.data.model.ledgerChildOf
 import com.xiaoman.campus.data.model.ledgerGroupOf
 import com.xiaoman.campus.ui.components.AmountText
 import com.xiaoman.campus.ui.components.DailyBarChart
+import com.xiaoman.campus.ui.components.DividerLine
 import com.xiaoman.campus.ui.components.DonutChart
 import com.xiaoman.campus.ui.components.EmptyHint
 import com.xiaoman.campus.ui.components.MiniDot
@@ -110,9 +113,15 @@ private val categoryPalette = listOf(
 private val ledgerTabs = listOf("明细", "统计", "预算")
 
 @Composable
-fun LedgerScreen(container: AppContainer, initialAdd: Boolean = false, onOpenSocial: () -> Unit = {}) {
+fun LedgerScreen(
+    container: AppContainer,
+    initialAdd: Boolean = false,
+    onOpenSocial: () -> Unit = {},
+    onOpenAutoLedger: () -> Unit = {}
+) {
     val vm: LedgerViewModel = viewModel(factory = SimpleVmFactory { LedgerViewModel(container) })
     val state by vm.state.collectAsStateWithLifecycle()
+    val pendingAutoLedger by vm.pendingAutoLedger.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var tab by remember { mutableStateOf("明细") }
     var sheetVisible by remember { mutableStateOf(initialAdd) }
@@ -127,7 +136,7 @@ fun LedgerScreen(container: AppContainer, initialAdd: Boolean = false, onOpenSoc
                     Column(Modifier.weight(1f)) {
                         Text("账本", style = MaterialTheme.typography.headlineMedium, color = XColor.Ink)
                         Text(
-                            if (state.summary.expense > 0) "这个月还剩 ¥${MoneyUtils.formatShort((state.budget - state.summary.expense).coerceAtLeast(0.0))}，花得明白一点"
+                            if (state.summary.expense > 0) "本月已花 ¥${MoneyUtils.formatShort(state.summary.expense)}"
                             else "把每一笔都过明白",
                             style = MaterialTheme.typography.bodySmall,
                             color = XColor.InkSecondary
@@ -139,11 +148,53 @@ fun LedgerScreen(container: AppContainer, initialAdd: Boolean = false, onOpenSoc
                     IconButton(onClick = { showBillImport = true }) {
                         Icon(Icons.Rounded.ReceiptLong, contentDescription = "导入账单", tint = XColor.InkSecondary, modifier = Modifier.size(20.dp))
                     }
-                    MonthSelector(state.month) { delta -> vm.changeMonth(delta) }
                 }
-                Spacer(Modifier.height(14.dp))
-                SegmentedTabs(ledgerTabs, tab, { tab = it }, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MonthSelector(state.month) { delta -> vm.changeMonth(delta) }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (state.transactions.isNotEmpty()) "${state.transactions.size} 笔记录" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = XColor.InkTertiary
+                    )
+                }
+                if (pendingAutoLedger > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        onClick = onOpenAutoLedger,
+                        shape = RoundedCornerShape(12.dp),
+                        color = XColor.WheatSoft.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, XColor.Wheat.copy(alpha = 0.3f))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = XColor.WheatDeep,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "有 $pendingAutoLedger 条支付通知待确认",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = XColor.Ink
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "去核对",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = XColor.WheatDeep
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                SegmentedTabs(ledgerTabs, tab, { tab = it }, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
             }
             when (tab) {
                 "统计" -> StatsTab(state)
@@ -151,7 +202,6 @@ fun LedgerScreen(container: AppContainer, initialAdd: Boolean = false, onOpenSoc
                 else -> DetailTab(
                     state = state,
                     onEdit = { editing = it; sheetVisible = true },
-                    onImportBill = { showBillImport = true },
                     onRecordAllowance = {
                         vm.recordAllowanceNow()
                         Toast.makeText(context, "赈灾粮已记入", Toast.LENGTH_SHORT).show()
@@ -230,9 +280,22 @@ private fun MonthSelector(month: String, onShift: (Int) -> Unit) {
 private fun DetailTab(
     state: LedgerUiState,
     onEdit: (TransactionEntity) -> Unit,
-    onImportBill: () -> Unit,
     onRecordAllowance: () -> Unit
 ) {
+    var filterGroup by remember { mutableStateOf("全部") }
+    var filterChild by remember { mutableStateOf("全部") }
+    val filtered = remember(state.transactions, filterGroup, filterChild) {
+        state.transactions.filter { tx ->
+            when {
+                filterGroup == "全部" -> true
+                filterGroup == "收入" -> tx.type == "income"
+                tx.type != "expense" -> false
+                ledgerGroupOf(tx.category) != filterGroup -> false
+                filterChild != "全部" -> ledgerChildOf(tx.category) == filterChild
+                else -> true
+            }
+        }
+    }
     val progress = if (state.budget > 0) (state.summary.expense / state.budget).toFloat().coerceIn(0f, 1f) else 0f
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -268,23 +331,48 @@ private fun DetailTab(
                 }
             }
         }
-        item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(XColor.InfoSoft.copy(alpha = 0.45f))
-                    .clickable(onClick = onImportBill)
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = XColor.Info, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("导入旧账本 / 微信支付宝账单", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
-                    Text("支持常见记账 App 的 CSV 导出，自动分一级/二级分类并去重", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+        if (state.transactions.isNotEmpty()) {
+            item {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SelectChip("全部", filterGroup == "全部") {
+                            filterGroup = "全部"; filterChild = "全部"
+                        }
+                        SelectChip("收入", filterGroup == "收入") {
+                            filterGroup = "收入"; filterChild = "全部"
+                        }
+                        EXPENSE_CATEGORY_GROUPS.forEach { group ->
+                            SelectChip("${group.emoji} ${group.name}", filterGroup == group.name) {
+                                filterGroup = group.name; filterChild = "全部"
+                            }
+                        }
+                    }
+                    val group = EXPENSE_CATEGORY_GROUPS.firstOrNull { it.name == filterGroup }
+                    if (group != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SelectChip("全部", filterChild == "全部") { filterChild = "全部" }
+                            group.children.forEach { child ->
+                                SelectChip(child, filterChild == child) { filterChild = child }
+                            }
+                        }
+                    }
+                    if (filterGroup != "全部") {
+                        val spent = filtered.filter { it.type == "expense" }.sumOf { it.amount }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "筛选出 ${filtered.size} 笔 · 支出 ¥${MoneyUtils.formatShort(spent)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = XColor.InkTertiary
+                        )
+                    }
                 }
-                Text("选择文件", style = MaterialTheme.typography.labelMedium, color = XColor.Info)
             }
         }
         if (!state.allowanceReceived && state.month == DateUtils.monthKey()) {
@@ -312,12 +400,18 @@ private fun DetailTab(
                 }
             }
         }
-        if (state.transactions.isEmpty()) {
+        if (filtered.isEmpty()) {
             item {
-                XiaomanCard { EmptyHint("🪙", "这个月还没有记录", "点右下角的加号，记下第一笔吧") }
+                XiaomanCard {
+                    EmptyHint(
+                        "🪙",
+                        if (state.transactions.isEmpty()) "这个月还没有记录" else "这个分类还没有记录",
+                        if (state.transactions.isEmpty()) "点右下角的加号，记下第一笔吧" else "换一个分类看看"
+                    )
+                }
             }
         } else {
-            val groups = state.transactions.groupBy { it.time.toLocalDate() }.toSortedMap(compareByDescending { it })
+            val groups = filtered.groupBy { it.time.toLocalDate() }.toSortedMap(compareByDescending { it })
             groups.forEach { (date, list) ->
                 item(key = "h-$date") {
                     val dailyExpense = list.filter { it.type == "expense" }.sumOf { it.amount }
@@ -594,40 +688,117 @@ private fun BudgetTab(state: LedgerUiState, vm: LedgerViewModel, context: androi
         }
         item {
             XiaomanCard {
-                Text("月预算", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
-                Text("整月的花钱上限，超了小满会提醒你", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+                Text("本月总预算", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
+                Text("整月花钱上限，下面再按分类拆开", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = monthlyBudget,
                     onValueChange = { monthlyBudget = it.filter { c -> c.isDigit() || c == '.' } },
                     label = { Text("月预算") },
                     prefix = { Text("¥") },
+                    textStyle = MaterialTheme.typography.titleLarge,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        }
-        item {
-            XiaomanCard {
-                Text("分类预算", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
-                Text("不填就不单独限制", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
-                Spacer(Modifier.height(8.dp))
-                EXPENSE_CATEGORIES.forEach { cat ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text("${categoryEmoji(cat, "expense")}  $cat", style = MaterialTheme.typography.bodyMedium, color = XColor.Ink, modifier = Modifier.weight(1f))
-                        OutlinedTextField(
-                            value = categoryBudgets.value[cat].orEmpty(),
-                            onValueChange = { v ->
-                                categoryBudgets.value = categoryBudgets.value.toMutableMap().apply {
-                                    put(cat, v.filter { c -> c.isDigit() || c == '.' })
-                                }
-                            },
-                            placeholder = { Text("不限") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.width(130.dp)
+                val typedBudget = monthlyBudget.toDoubleOrNull() ?: 0.0
+                if (typedBudget > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    val ratio = (state.summary.expense / typedBudget).toFloat().coerceIn(0f, 1f)
+                    Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(XColor.Track)) {
+                        Box(
+                            Modifier.fillMaxWidth(ratio).height(7.dp).clip(CircleShape)
+                                .background(if (ratio > 0.9f) XColor.Danger else XColor.Pine)
                         )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        Text(
+                            "已花 ¥${MoneyUtils.formatShort(state.summary.expense)} · ${(ratio * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = XColor.InkTertiary
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "剩 ¥${MoneyUtils.formatShort((typedBudget - state.summary.expense).coerceAtLeast(0.0))}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (ratio > 0.9f) XColor.Danger else XColor.Pine
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                DividerLine()
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("分类预算", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
+                        Text("不填就不单独限制", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+                    }
+                    val allocated = categoryBudgets.value.values.sumOf { it.toDoubleOrNull() ?: 0.0 }
+                    Text(
+                        "已分配 ¥${MoneyUtils.formatShort(allocated)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = XColor.InkTertiary
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                val spentByGroup = remember(state.summary.byCategory) {
+                    state.summary.byCategory.groupBy({ ledgerGroupOf(it.first) }, { it.second })
+                        .mapValues { entry -> entry.value.sum() }
+                }
+                EXPENSE_CATEGORIES.forEachIndexed { index, cat ->
+                    if (index > 0) DividerLine()
+                    val spent = spentByGroup[cat] ?: 0.0
+                    val limitText = categoryBudgets.value[cat].orEmpty()
+                    val limit = limitText.toDoubleOrNull() ?: 0.0
+                    Column(Modifier.padding(vertical = 9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(XColor.Track.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center
+                            ) { Text(categoryEmoji(cat, "expense"), fontSize = 16.sp) }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(cat, style = MaterialTheme.typography.bodyMedium, color = XColor.Ink)
+                                Text(
+                                    "已花 ¥${MoneyUtils.formatShort(spent)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = XColor.InkTertiary
+                                )
+                            }
+                            OutlinedTextField(
+                                value = limitText,
+                                onValueChange = { v ->
+                                    categoryBudgets.value = categoryBudgets.value.toMutableMap().apply {
+                                        put(cat, v.filter { c -> c.isDigit() || c == '.' })
+                                    }
+                                },
+                                placeholder = { Text("不限") },
+                                prefix = { Text("¥") },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.width(108.dp)
+                            )
+                        }
+                        if (limit > 0) {
+                            Spacer(Modifier.height(7.dp))
+                            val ratio = (spent / limit).toFloat().coerceIn(0f, 1f)
+                            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(XColor.Track)) {
+                                Box(
+                                    Modifier.fillMaxWidth(ratio).height(5.dp).clip(CircleShape)
+                                        .background(if (spent > limit) XColor.Danger else XColor.Pine)
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (spent > limit) "超出 ¥${MoneyUtils.formatShort(spent - limit)}"
+                                else "还剩 ¥${MoneyUtils.formatShort(limit - spent)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (spent > limit) XColor.Danger else XColor.InkTertiary,
+                                modifier = Modifier.padding(start = 44.dp)
+                            )
+                        }
                     }
                 }
             }

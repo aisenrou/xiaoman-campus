@@ -6,11 +6,14 @@ import com.xiaoman.campus.data.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 data class AiTurn(val role: String, val content: String)
@@ -152,6 +155,46 @@ class AiClient(private val settingsStore: SettingsStore) {
                 maxTokens?.let { put("max_tokens", it) }
             }
             .toString()
+    }
+
+    /** 语音转文字：走用户自定义的 OpenAI 兼容 audio/transcriptions 接口。 */
+    suspend fun transcribe(audio: File): Result<String> = withContext(Dispatchers.IO) {
+        val settings = settingsStore.current()
+        val useMain = settings.voiceUseMain
+        val key = if (useMain) settings.aiApiKey else settings.voiceApiKey
+        val base = if (useMain) settings.aiBaseUrl else settings.voiceBaseUrl
+        val model = (if (useMain) settings.voiceModel.ifBlank { settings.aiModel } else settings.voiceModel).trim()
+        if (key.isBlank()) return@withContext Result.failure(AiException("语音接口的 API Key 还没填"))
+        if (model.isBlank()) return@withContext Result.failure(AiException("语音模型还没填"))
+        val endpoint = voiceEndpoint(base)
+        if (endpoint.isBlank()) return@withContext Result.failure(AiException("语音接口地址还没填"))
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("model", model)
+            .addFormDataPart("file", audio.name, audio.asRequestBody("audio/mp4".toMediaType()))
+            .addFormDataPart("language", "zh")
+            .build()
+        val request = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer $key")
+            .post(body)
+            .build()
+        AppLogger.i("AI-Voice", "语音识别 $endpoint · model=$model")
+        runCatching {
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                if (!response.isSuccessful) error("语音接口 HTTP ${response.code}：${text.take(180)}")
+                val content = runCatching { JSONObject(text).optString("text") }.getOrNull()?.trim()
+                if (content.isNullOrBlank()) error("语音接口没返回文字")
+                content
+            }
+        }.onFailure { AppLogger.e("AI-Voice", "语音识别失败", it) }
+    }
+
+    private fun voiceEndpoint(base: String): String {
+        var url = base.trim().trimEnd('/')
+        if (url.endsWith("/chat/completions")) url = url.removeSuffix("/chat/completions")
+        return if (url.isBlank()) "" else "$url/audio/transcriptions"
     }
 
     suspend fun testConnection(): Result<String> = chat(

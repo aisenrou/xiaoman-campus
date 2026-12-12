@@ -31,6 +31,31 @@ class JournalRepository(
 
     suspend fun getAllDiaries(): List<DiaryEntity> = diaryDao.getAll()
     suspend fun getAllNotes(): List<NoteEntity> = noteDao.getAll()
+
+    /** 旧版本的便签页已经合并进日记；把遗留便签转成当天日记，避免内容永远看不到。 */
+    suspend fun migrateNotesToDiaries() {
+        val notes = noteDao.getAll()
+        if (notes.isEmpty()) return
+        val existed = diaryDao.getAll().map { it.content.trim() }.toMutableSet()
+        notes.forEach { note ->
+            val content = note.content.trim()
+            if (content.isBlank() || !existed.add(content)) return@forEach
+            val date = java.time.Instant.ofEpochMilli(note.createdAt)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+            diaryDao.insert(
+                DiaryEntity(
+                    date = date,
+                    title = note.title.ifBlank { content.take(18) },
+                    content = note.content,
+                    mood = "平静",
+                    tags = note.tags.ifBlank { "便签迁移" },
+                    images = note.images,
+                    pinned = note.pinned
+                )
+            )
+            noteDao.delete(note)
+        }
+    }
     suspend fun clearAll() {
         noteDao.clear()
         diaryDao.clear()

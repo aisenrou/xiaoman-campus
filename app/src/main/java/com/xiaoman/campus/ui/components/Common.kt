@@ -65,6 +65,7 @@ fun XiaomanCard(
 ) {
     val shape = RoundedCornerShape(XColor.cardRadius)
     val base = modifier
+        .fillMaxWidth()
         .clip(shape)
         .background(background)
         .border(1.dp, borderColor, shape)
@@ -193,6 +194,43 @@ fun XiaomanAvatar(size: Dp = 46.dp, path: String = "", modifier: Modifier = Modi
         )
     } else {
         GradientOrb(size = size, modifier = modifier)
+    }
+}
+
+@Composable
+fun UserAvatar(size: Dp = 46.dp, path: String = "", nickname: String = "", modifier: Modifier = Modifier) {
+    val bitmap = remember(path) {
+        if (path.isBlank()) null
+        else runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull()
+    }
+    if (bitmap != null) {
+        androidx.compose.foundation.Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = "我的头像",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = modifier.size(size).clip(CircleShape).border(1.dp, XColor.Line, CircleShape)
+        )
+    } else {
+        val fontSize = when {
+            size >= 54.dp -> 20.sp
+            size >= 42.dp -> 16.sp
+            else -> 12.sp
+        }
+        Box(
+            modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(XColor.PineSoft)
+                .border(1.dp, XColor.Line, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                nickname.take(1).ifBlank { "小" },
+                fontSize = fontSize,
+                color = XColor.Pine,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 

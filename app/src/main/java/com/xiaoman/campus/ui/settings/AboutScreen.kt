@@ -160,7 +160,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenThanks: () -> Unit, onOpenChangelog: (
                     Spacer(Modifier.padding(horizontal = 5.dp))
                     Column(Modifier.weight(1f)) {
                         Text("开发日志", style = MaterialTheme.typography.titleSmall, color = XColor.Ink)
-                        Text("从 1.0.0 到 1.4.3，每一次改动都记在这里", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                        Text("从 1.0.0 到 1.6.0，每一次改动都记在这里", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
                     }
                     Text("查看", style = MaterialTheme.typography.labelMedium, color = XColor.WheatDeep)
                 }

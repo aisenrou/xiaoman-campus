@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class AppContainer(private val context: Context) {
+    val appContext: Context = context.applicationContext
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val db: AppDatabase = AppDatabase.get(context)
@@ -43,18 +44,20 @@ class AppContainer(private val context: Context) {
     val pomodoroRepository = PomodoroRepository(db.pomodoroDao())
     val pomodoroManager = PomodoroManager(context, pomodoroRepository, appScope)
     val weatherRepository = WeatherRepository(context, settingsStore)
+    val healthRepository = com.xiaoman.campus.data.health.HealthConnectRepository(context, settingsStore)
     val aiClient = AiClient(settingsStore)
     val contextBuilder = AiContextBuilder(
         ledgerRepository, foodRepository, journalRepository, scheduleRepository,
         memoryRepository, weatherRepository, todoRepository, pomodoroRepository, pomodoroManager,
-        xiaomanDiaryRepository, supplementRepository, socialLedgerRepository, countdownRepository
+        xiaomanDiaryRepository, supplementRepository, socialLedgerRepository, countdownRepository,
+        healthRepository
     )
     val xiaomanDiaryService = XiaomanDiaryService(
         settingsStore, chatRepository, aiClient, xiaomanDiaryRepository, contextBuilder
     )
     val quickRecordService = QuickRecordService(settingsStore, foodRepository, ledgerRepository, journalRepository, aiClient)
     val visionRecordService = com.xiaoman.campus.data.ai.VisionRecordService(
-        settingsStore, aiClient, quickRecordService, ledgerRepository, scheduleRepository
+        settingsStore, aiClient, quickRecordService, ledgerRepository, scheduleRepository, foodRepository
     )
     val chatActionService = ChatActionService(
         settingsStore, aiClient, quickRecordService, foodRepository, scheduleRepository,
@@ -71,6 +74,8 @@ class AppContainer(private val context: Context) {
         appScope.launch {
             runCatching {
                 foodRepository.loadBuiltin()
+                runCatching { journalRepository.migrateNotesToDiaries() }
+                    .onFailure { AppLogger.w("Journal", "便签迁移日记失败：${it.message}") }
                 settingsStore.prepareOnboardingFlag()
                 val s = settingsStore.current()
                 if (s.semesterStart.isBlank()) {
@@ -84,6 +89,7 @@ class AppContainer(private val context: Context) {
                 BackupWorker.schedule(context, settingsStore.current())
                 ClassReminderWorker.schedule(context, settingsStore.current())
                 XiaomanDiaryWorker.schedule(context, settingsStore.current())
+                com.xiaoman.campus.data.work.WidgetRefreshWorker.schedule(context)
                 backupManager.runAutoBackupIfNeeded()
                 com.xiaoman.campus.data.widget.WidgetRefresh.refreshAll(context)
                 appScope.launch { xiaomanDiaryService.ensureRecent() }

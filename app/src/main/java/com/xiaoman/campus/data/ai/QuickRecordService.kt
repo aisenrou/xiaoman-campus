@@ -8,8 +8,8 @@ import com.xiaoman.campus.data.JournalRepository
 import com.xiaoman.campus.data.LedgerRepository
 import com.xiaoman.campus.data.MoneyUtils
 import com.xiaoman.campus.data.SettingsStore
+import com.xiaoman.campus.data.db.DiaryEntity
 import com.xiaoman.campus.data.db.MealEntryEntity
-import com.xiaoman.campus.data.db.NoteEntity
 import com.xiaoman.campus.data.db.TransactionEntity
 import com.xiaoman.campus.data.model.EXPENSE_CATEGORIES
 import com.xiaoman.campus.data.model.FoodItem
@@ -522,8 +522,15 @@ class QuickRecordService(
         }
         var noteWritten = false
         if (result.intent == "note" && !result.note.isNullOrBlank()) {
-            journalRepository.saveNote(
-                NoteEntity(title = result.note.take(18), content = result.note, tags = "AI速记")
+            // 便签已经合并进日记，AI 速记的随手记直接写进当天日记，避免写进没人看的旧表。
+            journalRepository.saveDiary(
+                DiaryEntity(
+                    date = date,
+                    title = result.note.take(18),
+                    content = result.note,
+                    mood = "平静",
+                    tags = "AI速记"
+                )
             )
             noteWritten = true
         }
@@ -535,7 +542,7 @@ class QuickRecordService(
         val message = buildString {
             if (ledgerWritten) append("账本已记一笔；")
             if (mealWritten > 0) append("饮食已记录 $mealWritten 项；")
-            if (noteWritten) append("便签已保存；")
+            if (noteWritten) append("日记已保存；")
             if (skipped.isNotEmpty()) append("${skipped.joinToString("、")} 本地库没有营养数据，未写入饮食；")
             if (isEmpty()) append("没有写入任何内容")
         }

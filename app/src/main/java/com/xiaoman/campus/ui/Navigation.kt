@@ -91,6 +91,7 @@ import com.xiaoman.campus.ui.settings.DeveloperScreen
 import com.xiaoman.campus.ui.settings.GuideScreen
 import com.xiaoman.campus.ui.settings.ThanksScreen
 import com.xiaoman.campus.ui.settings.ThemeScreen
+import com.xiaoman.campus.ui.settings.WidgetGuideScreen
 import com.xiaoman.campus.ui.settings.LogsScreen
 import com.xiaoman.campus.ui.settings.MemoryScreen
 import com.xiaoman.campus.ui.settings.SecurityScreen
@@ -128,7 +129,9 @@ object Routes {
     const val THANKS = "thanks"
     const val CHANGELOG = "changelog"
     const val AUTO_LEDGER = "auto_ledger"
+    const val HEALTH = "health"
     const val COUNTDOWN = "countdown"
+    const val WIDGETS = "widgets"
 }
 
 @Composable
@@ -336,7 +339,8 @@ private fun AppContent(
                 LedgerScreen(
                     container,
                     initialAdd = (entry.arguments?.getInt("add") ?: 0) == 1,
-                    onOpenSocial = { nav.navigate(Routes.SOCIAL_LEDGER) }
+                    onOpenSocial = { nav.navigate(Routes.SOCIAL_LEDGER) },
+                    onOpenAutoLedger = { nav.navigate(Routes.AUTO_LEDGER) }
                 )
             }
             composable(
@@ -406,10 +410,18 @@ private fun AppContent(
             composable(Routes.AUTO_LEDGER) {
                 com.xiaoman.campus.ui.ledger.AutoLedgerScreen(container, onBack = { nav.popBackStack() })
             }
+            composable(Routes.HEALTH) {
+                com.xiaoman.campus.ui.settings.HealthScreen(
+                    container,
+                    onBack = { nav.popBackStack() },
+                    onOpenChat = { nav.navigate(Routes.CHAT) }
+                )
+            }
             composable(Routes.SECTION_TIMES) {
                 com.xiaoman.campus.ui.schedule.SectionTimesScreen(container, onBack = { nav.popBackStack() })
             }
             composable(Routes.THEME) { ThemeScreen(container, onBack = { nav.popBackStack() }) }
+            composable(Routes.WIDGETS) { WidgetGuideScreen(container, onBack = { nav.popBackStack() }) }
             composable(Routes.GUIDE) { GuideScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.ABOUT) {
                 AboutScreen(

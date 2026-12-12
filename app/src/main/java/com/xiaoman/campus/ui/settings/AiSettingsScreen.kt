@@ -117,8 +117,14 @@ fun AiSettingsScreen(container: AppContainer, onBack: () -> Unit) {
     var visionBaseUrl by remember(s) { mutableStateOf(s.visionBaseUrl) }
     var visionApiKey by remember(s) { mutableStateOf(s.visionApiKey) }
     var visionModel by remember(s) { mutableStateOf(s.visionModel) }
+    var voiceInputEnabled by remember(s) { mutableStateOf(s.voiceInputEnabled) }
+    var voiceUseMain by remember(s) { mutableStateOf(s.voiceUseMain) }
+    var voiceBaseUrl by remember(s) { mutableStateOf(s.voiceBaseUrl) }
+    var voiceApiKey by remember(s) { mutableStateOf(s.voiceApiKey) }
+    var voiceModel by remember(s) { mutableStateOf(s.voiceModel) }
     var showKey by remember { mutableStateOf(false) }
     var showVisionKey by remember { mutableStateOf(false) }
+    var showVoiceKey by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(protocol == "custom") }
     val scope = rememberCoroutineScope()
 
@@ -171,7 +177,12 @@ fun AiSettingsScreen(container: AppContainer, onBack: () -> Unit) {
         visionUseMain = visionUseMain,
         visionBaseUrl = visionBaseUrl,
         visionApiKey = visionApiKey,
-        visionModel = visionModel
+        visionModel = visionModel,
+        voiceInputEnabled = voiceInputEnabled,
+        voiceUseMain = voiceUseMain,
+        voiceBaseUrl = voiceBaseUrl,
+        voiceApiKey = voiceApiKey,
+        voiceModel = voiceModel
     )
 
     LazyColumn(
@@ -538,6 +549,82 @@ fun AiSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                     Text(
                         "识图请求会直接把图片发给你选择的接口；没有云端中转。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = XColor.InkTertiary,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        }
+        item {
+            XiaomanCard {
+                Text("语音输入", style = MaterialTheme.typography.titleMedium, color = XColor.Ink)
+                Text(
+                    "默认关闭；打开后聊天输入框才会显示麦克风",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = XColor.InkSecondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("启用语音输入", style = MaterialTheme.typography.bodyMedium, color = XColor.Ink)
+                        Text(
+                            if (voiceInputEnabled) "麦克风已显示在聊天输入框左下角" else "不打开就不会显示麦克风",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = XColor.InkSecondary
+                        )
+                    }
+                    PillSwitch(voiceInputEnabled) { voiceInputEnabled = it }
+                }
+                if (voiceInputEnabled) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("使用主 API 转写", style = MaterialTheme.typography.bodyMedium, color = XColor.Ink)
+                            Text("关闭后可以单独填写语音接口", style = MaterialTheme.typography.labelSmall, color = XColor.InkSecondary)
+                        }
+                        PillSwitch(voiceUseMain) { voiceUseMain = it }
+                    }
+                    if (!voiceUseMain) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = voiceBaseUrl,
+                            onValueChange = { voiceBaseUrl = it },
+                            label = { Text("语音 Base URL") },
+                            placeholder = { Text("https://api.example.com/v1") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = voiceApiKey,
+                            onValueChange = { voiceApiKey = it },
+                            label = { Text("语音 API Key") },
+                            singleLine = true,
+                            visualTransformation = if (showVoiceKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showVoiceKey = !showVoiceKey }) {
+                                    Icon(
+                                        if (showVoiceKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = null,
+                                        tint = XColor.InkTertiary
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = voiceModel,
+                        onValueChange = { voiceModel = it },
+                        label = { Text("语音模型") },
+                        placeholder = { Text("例如 whisper-1") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "需要兼容 OpenAI 的 /audio/transcriptions 接口。语音文件只会发到你填写的地址，不会经过中转。",
                         style = MaterialTheme.typography.labelSmall,
                         color = XColor.InkTertiary,
                         modifier = Modifier.padding(top = 6.dp)

@@ -4,7 +4,13 @@
 )
 package com.xiaoman.campus.ui.quick
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
@@ -43,6 +50,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,11 +59,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +86,8 @@ import com.xiaoman.campus.ui.components.Tag
 import com.xiaoman.campus.ui.components.XiaomanCard
 import com.xiaoman.campus.ui.theme.XColor
 import com.xiaoman.campus.ui.util.SimpleVmFactory
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 @Composable
@@ -89,6 +101,46 @@ fun QuickRecordScreen(
     val settings by container.settingsStore.flow.collectAsStateWithLifecycle(
         initialValue = com.xiaoman.campus.data.AppSettings()
     )
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var recognizing by remember { mutableStateOf(false) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (!settings.visionEnabled) {
+            Toast.makeText(context, "识图没开启，先去 AI 设置打开", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            recognizing = true
+            runCatching {
+                val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    ?: error("图片读不出来")
+                val maxSide = 1280
+                val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
+                val scaled = if (scale < 1f) {
+                    Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else bitmap
+                val bos = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 82, bos)
+                val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                container.visionRecordService.record(dataUrl, state.input).getOrThrow()
+            }.onSuccess { message ->
+                Toast.makeText(
+                    context,
+                    message.ifBlank { "识图完成，结果已写入对应页面" },
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onFailure {
+                Toast.makeText(context, "识图失败：${it.message?.take(60) ?: "再试一张"}", Toast.LENGTH_LONG).show()
+            }
+            recognizing = false
+        }
+    }
     BackHandler { onBack() }
 
     when {
@@ -109,7 +161,10 @@ fun QuickRecordScreen(
             state = state,
             onBack = onBack,
             onInput = vm::setInput,
-            onParse = vm::parse
+            onParse = vm::parse,
+            onPickImage = { imagePicker.launch("image/*") },
+            recognizing = recognizing,
+            visionEnabled = settings.visionEnabled
         )
     }
 }
@@ -119,7 +174,10 @@ private fun QuickInput(
     state: QuickUiState,
     onBack: () -> Unit,
     onInput: (String) -> Unit,
-    onParse: () -> Unit
+    onParse: () -> Unit,
+    onPickImage: () -> Unit,
+    recognizing: Boolean,
+    visionEnabled: Boolean
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,6 +238,26 @@ private fun QuickInput(
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("帮我整理一下")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onPickImage,
+                        enabled = visionEnabled && !recognizing && !state.parsing,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        if (recognizing) {
+                            CircularProgressIndicator(Modifier.size(16.dp), color = XColor.Pine, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(7.dp))
+                            Text("正在看图…")
+                        } else {
+                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (visionEnabled) "传图片识别（课表 / 食物 / 账单）"
+                                else "识图没开启，先去 AI 设置打开"
+                            )
                         }
                     }
                     if (state.error != null) {

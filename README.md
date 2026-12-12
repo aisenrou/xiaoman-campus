@@ -10,7 +10,7 @@
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-1.9.24-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white">
   <img alt="Room" src="https://img.shields.io/badge/Room-SQLite-3DDC84">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.4.3-orange">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.6.0-orange">
   <img alt="Min SDK" src="https://img.shields.io/badge/minSdk-26-blue">
 </p>
 
@@ -34,7 +34,7 @@
 
 ## 下载
 
-最新版本：**v1.4.3**，前往 [Releases](https://github.com/aisenrou/xiaoman-campus/releases/latest) 下载最新 APK。
+最新版本：**v1.6.0**，前往 [Releases](https://github.com/aisenrou/xiaoman-campus/releases/latest) 下载最新 APK。
 
 > 安装包与历史版本使用相同签名，可直接覆盖安装，数据不会丢失。
 
@@ -77,9 +77,9 @@
 ### 账本
 
 - 日常收支记录与一级/二级分类统计。
-- **微信 / 支付宝 / 通用记账 App CSV 导入**：自动识别表头、编码、去重，预览确认后写入账本。
+- **微信 / 支付宝 / 第三方账单导入**：新版微信默认导出的 XLSX 可直接导入，同时兼容 CSV、TSV 和其他记账 App 导出的表格，有没有表头都能识别，自动判断时间、金额、收支和分类列，去重后预览确认再写入账本。
 - **账单图片识别**：在聊天里发账单图片，小满识图后整理成待确认记账动作。
-- **通知自动记账**：读取支付通知生成待确认条目，默认关闭，准确率有限，可能和聊天记账重复。
+- **通知自动记账**：读取支付通知并显示来源应用名，可选择先审核或直接入账；默认关闭，准确率有限，可能和聊天记账重复。
 - **人情账本 / AA**：记录随礼、收礼、AA 分账，不影响普通账本支出。
 
 ### 饮食与身体
@@ -88,6 +88,12 @@
 - 身体档案：身高、体重、年龄、活动量，个性化计算热量、蛋白质、碳水、脂肪和矿物质/维生素目标。
 - 随手拍食物：识图估算食物、份量、热量和微量营养，生成待确认饮食记录。
 - AI 速记可直接生成饮食记录；日记和作业支持图片。
+
+### 健康数据（实验，已隐藏）
+
+- 通过 Android [Health Connect](https://developer.android.com/health-and-fitness/guides/health-connect) 读取步数、距离、活动消耗、睡眠、心率、血氧和呼吸频率。
+- 目前多数小米/华为机型没有 Health Connect 入口，该功能暂时无法正常使用，已隐藏到「设置 → 高级 → 开发者模式」里，普通用户不会看到。
+- 打开开发者模式后可以测试，也可以截图识别或手动填写；数据只在本机保存，并且只在开发者模式下进入聊天上下文。
 
 ### 番茄钟
 
@@ -109,7 +115,7 @@
 
 ### 其他
 
-- **三个独立桌面小组件**：今日课表、今日花费、倒数日，分别查看，不挤在一个组件里。
+- **三个独立桌面小组件**：今日课表、今日花费、倒数日，分别查看，不挤在一个组件里；设置 → 桌面小组件可一键添加到桌面。
 - **应用锁**：密码保护，退到后台超过设定时间后自动重新上锁。
 - **备份与恢复**：ZIP 导出 / 导入，可定时自动备份。
 - **三套 UI 风格**：暖纸 / 清雾 / 墨色，每套都有自己的深色模式，可设置深色跟随系统或手动切换。
@@ -151,10 +157,11 @@ flowchart TD
 | 语言 | Kotlin 1.9.24 |
 | UI | Jetpack Compose（BOM 2024.06.00）、Material 3、Navigation Compose |
 | 本地存储 | Room 2.6.1、DataStore Preferences 1.1.1 |
+| 健康数据（实验） | Health Connect Client 1.1.0-alpha12 |
 | 后台任务 | WorkManager 2.9.0 |
 | 网络 | OkHttp 4.12.0、kotlinx.serialization 1.6.3、Jsoup 1.17.2 |
 | 构建 | AGP 8.5.2、KSP、JDK 17 |
-| 兼容性 | minSdk 26（Android 8.0）、targetSdk / compileSdk 34 |
+| 兼容性 | minSdk 26（Android 8.0）、targetSdk 34、compileSdk 35 |
 
 ## 项目结构
 
@@ -170,7 +177,7 @@ Xiaoman/
 │       │   ├── XiaomanApp.kt
 │       │   ├── data/                   # 数据层
 │       │   │   ├── ai/                 # AI 客户端、提示词、操作执行、主动消息
-│       │   │   ├── bill/               # 微信 / 支付宝 CSV 账单导入
+│       │   │   ├── bill/               # 微信 / 支付宝 / 第三方 XLSX、CSV、TSV 账单导入
 │       │   │   ├── db/                 # Room 数据库、DAO、实体
 │       │   │   ├── schedule/           # 教务解析、节次时间
 │       │   │   ├── pomodoro/           # 番茄钟状态管理
@@ -260,7 +267,7 @@ A：需要先在「设置 → 小满 AI」中填写接口地址、模型和 API 
 A：在旧手机「设置 → 备份」导出 ZIP，在新手机导入即可。
 
 **Q：账单导入支持哪些格式？**
-A：微信、支付宝导出的 CSV，以及常见记账 App 导出的 CSV（表头包含金额和时间即可）。导入前会解析并去重，预览确认后才写入。
+A：新版微信导出的 XLSX、支付宝导出的 CSV，以及常见记账 App 导出的 XLSX / CSV / TSV。有表头会按表头识别，没有表头也会按内容自动判断时间和金额列；导入前会解析并去重，预览确认后才写入。
 
 **Q：为什么仓库里没有 APK？**
 A：构建产物不纳入版本管理，可按上文步骤自行构建安装。
@@ -298,4 +305,4 @@ A：目前仅支持 Android。
 
 ---
 
-当前版本：**v1.4.3**
+当前版本：**v1.6.0**

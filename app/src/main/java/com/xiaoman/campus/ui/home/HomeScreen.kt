@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,21 +31,28 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Wallet
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +65,7 @@ import com.xiaoman.campus.data.AppContainer
 import com.xiaoman.campus.data.DateUtils
 import com.xiaoman.campus.data.MoneyUtils
 import com.xiaoman.campus.data.schedule.SectionTimes
+import com.xiaoman.campus.ui.components.UserAvatar
 import com.xiaoman.campus.ui.components.XiaomanAvatar
 import com.xiaoman.campus.ui.components.MacroBar
 import com.xiaoman.campus.ui.components.MiniDot
@@ -67,6 +76,7 @@ import com.xiaoman.campus.ui.components.XiaomanCard
 import com.xiaoman.campus.ui.theme.XColor
 import com.xiaoman.campus.ui.util.SimpleVmFactory
 import java.text.SimpleDateFormat
+import java.time.LocalTime
 import java.util.Date
 import java.util.Locale
 
@@ -78,19 +88,35 @@ fun HomeScreen(
     val vm: HomeViewModel = viewModel(factory = SimpleVmFactory { HomeViewModel(container) })
     val state by vm.state.collectAsStateWithLifecycle()
     val weatherState by vm.weather.collectAsStateWithLifecycle()
-    val xiaomanDiaries by container.xiaomanDiaryRepository.diaries()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val xiaomanDiaryFlow = remember { container.xiaomanDiaryRepository.diaries() }
+    val xiaomanDiaries by xiaomanDiaryFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val latestDiary = xiaomanDiaries.firstOrNull()
+    var chatterSeed by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) { vm.refreshWeather() }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    val backgroundPath = state.settings.homeBackgroundPath
+    val backgroundBitmap = remember(backgroundPath) {
+        if (backgroundPath.isBlank()) null
+        else runCatching { android.graphics.BitmapFactory.decodeFile(backgroundPath) }.getOrNull()
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (backgroundBitmap != null) {
+            Image(
+                bitmap = backgroundBitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(Modifier.fillMaxSize().background(XColor.Paper.copy(alpha = 0.84f)))
+        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         item {
             Spacer(Modifier.height(8.dp))
             HomeHeader(
@@ -100,6 +126,7 @@ fun HomeScreen(
                 week = state.week,
                 weather = weatherState.data,
                 cityName = state.settings.weatherCity,
+                userAvatarPath = state.settings.userAvatarPath,
                 onWeather = { onNavigate("weather") },
                 onSettings = { onNavigate("settings") }
             )
@@ -118,6 +145,13 @@ fun HomeScreen(
         }
         item {
             QuickActions(onNavigate = onNavigate)
+        }
+        item {
+            ChatterCard(
+                text = localChatter(state, chatterSeed),
+                avatarPath = state.settings.aiAvatarPath,
+                onRefresh = { chatterSeed++ }
+            )
         }
         item {
             AiFriendCard(
@@ -193,6 +227,99 @@ fun HomeScreen(
             )
         }
         item { Spacer(Modifier.height(18.dp)) }
+        }
+    }
+}
+
+private fun localChatter(state: HomeUiState, seed: Int): String {
+    val hour = LocalTime.now().hour
+    val pool = mutableListOf<String>()
+    when (hour) {
+        in 6..8 -> pool += listOf(
+            "醒了就先喝口水，别一睁眼就刷手机。",
+            "早八人，能爬起来就已经赢一半了。",
+            "早上脑子最清醒，难的事可以现在做。"
+        )
+        in 9..11 -> pool += listOf(
+            "上午过半了，摸摸鱼也行，不用一直绷着。",
+            "坐久了站一下，肩颈会谢谢你。"
+        )
+        in 12..13 -> pool += listOf(
+            "到饭点了，别拿零食糊弄一顿。",
+            "吃完走两步，比直接躺回去强。"
+        )
+        in 14..17 -> pool += listOf(
+            "下午最容易犯困，起来动两分钟。",
+            "今天还剩半天，慢慢来，不用一口气干完。"
+        )
+        in 18..22 -> pool += listOf(
+            "这个点是晚饭时间，不是深夜，别急着睡。",
+            "晚上适合把今天收个尾，不想收也行。",
+            "天黑得早，回去的路上慢一点。"
+        )
+        else -> pool += listOf(
+            "挺晚了，差不多可以收手机了。",
+            "这个点还醒着？明天的你会记仇的。"
+        )
+    }
+    if (state.todayCourses.isEmpty()) {
+        pool += "今天没课，给自己找点小事做，别一整天都躺着。"
+    } else {
+        pool += "今天有 ${state.todayCourses.size} 门课，第一节「${state.todayCourses.first().name}」，别踩点。"
+    }
+    if (state.meals.isEmpty()) {
+        pool += "还没记吃的。饿着肚子省钱不算理财。"
+    } else {
+        pool += "今天已经记了 ${state.meals.size} 项饮食，至少知道钱和饭都去哪了。"
+    }
+    if (state.todayExpense <= 0.0) {
+        pool += "今天还没花钱，难得。"
+    } else if (state.dailyAllowance > 0 && state.todayExpense > state.dailyAllowance) {
+        pool += "今天花得有点猛，后面几天稍微收着点。"
+    } else {
+        pool += "今天花了 ¥${MoneyUtils.formatShort(state.todayExpense)}，心里有数就行。"
+    }
+    if (state.remaining <= 0.0 && state.budget > 0) {
+        pool += "本月预算快见底了，接下来每一笔都算数。"
+    }
+    pool += listOf(
+        "日子不用每天都很满，能过下去就挺厉害。",
+        "不想努力的时候，就把今天过完再说。",
+        "记得喝水，这不是客套。",
+        "别把待办当成鞭子，挑一件先做就好。",
+        "有些事晚点做也不会完蛋。",
+        "今天有没有哪一刻，是你自己觉得还不错的？"
+    )
+    val index = ((LocalTime.now().hour * 60 + LocalTime.now().minute) + seed * 7 + state.meals.size * 3 + state.todayCourses.size)
+        .mod(pool.size)
+    return pool[index]
+}
+
+@Composable
+private fun ChatterCard(text: String, avatarPath: String, onRefresh: () -> Unit) {
+    XiaomanCard(
+        background = XColor.WheatSoft.copy(alpha = 0.35f),
+        borderColor = XColor.Wheat.copy(alpha = 0.2f)
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            XiaomanAvatar(32.dp, avatarPath)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("小满的碎碎念", style = MaterialTheme.typography.labelMedium, color = XColor.WheatDeep)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(26.dp)) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "换一句",
+                            tint = XColor.WheatDeep,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = XColor.Ink)
+            }
+        }
     }
 }
 
@@ -204,6 +331,7 @@ private fun HomeHeader(
     week: Int,
     weather: com.xiaoman.campus.data.weather.WeatherInfo?,
     cityName: String,
+    userAvatarPath: String,
     onWeather: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -251,21 +379,7 @@ private fun HomeHeader(
             Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = XColor.Pine, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(XColor.Surface)
-                .border(1.dp, XColor.Line, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                nickname.take(1).ifBlank { "小" },
-                style = MaterialTheme.typography.titleMedium,
-                color = XColor.Pine,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        UserAvatar(46.dp, userAvatarPath, nickname)
     }
 }
 

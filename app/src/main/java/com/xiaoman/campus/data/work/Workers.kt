@@ -13,6 +13,7 @@ import com.xiaoman.campus.data.DateUtils
 import com.xiaoman.campus.data.NotificationUtils
 import com.xiaoman.campus.data.SK
 import com.xiaoman.campus.data.schedule.SectionTimes
+import com.xiaoman.campus.data.widget.WidgetRefresh
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -149,6 +150,30 @@ class XiaomanDiaryWorker(context: Context, params: WorkerParameters) : Coroutine
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                 .build()
             wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+    }
+}
+
+/** 保持桌面小组件和数据同步；系统桌面自己的 30 分钟更新经常被省电策略推迟。 */
+class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        return runCatching {
+            WidgetRefresh.updateAll(applicationContext)
+            Result.success()
+        }.getOrElse {
+            AppLogger.w("Worker", "小组件定时刷新失败：${it.message}")
+            Result.retry()
+        }
+    }
+
+    companion object {
+        private const val NAME = "xiaoman_widget_refresh"
+
+        fun schedule(context: Context) {
+            val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }

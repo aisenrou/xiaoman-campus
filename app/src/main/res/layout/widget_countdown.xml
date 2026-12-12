@@ -47,4 +47,13 @@
         android:text="1月8日 · 倒数日"
         android:textColor="#747A70"
         android:textSize="10.5sp" />
+
+    <TextView
+        android:id="@+id/widget_countdown_updated"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="更新于 --:--"
+        android:textColor="#B0B5AC"
+        android:textSize="9sp" />
 </LinearLayout>

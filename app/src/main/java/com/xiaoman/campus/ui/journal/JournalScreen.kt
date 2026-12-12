@@ -149,18 +149,27 @@ fun JournalScreen(
     var filterDate by remember { mutableStateOf<LocalDate?>(null) }
     var presetDate by remember { mutableStateOf<LocalDate?>(null) }
 
-    val filteredDiaries = diaries.filter { d ->
-        (filterDate == null || d.date == filterDate.toString()) &&
-            (query.isBlank() || d.title.contains(query, true) || d.content.contains(query, true) || d.tags.contains(query, true))
-    }.sortedWith(compareByDescending<DiaryEntity> { it.pinned }.thenByDescending { it.date }.thenByDescending { it.updatedAt })
-
-    val filteredNotes = notes.filter { n ->
-        query.isBlank() || n.title.contains(query, true) || n.content.contains(query, true) || n.tags.contains(query, true)
-    }.sortedWith(compareByDescending<NoteEntity> { it.pinned }.thenByDescending { it.updatedAt })
-
-    val filteredTodos = todos.filter { t ->
-        query.isBlank() || t.title.contains(query, true) || t.detail.contains(query, true) || t.courseName.contains(query, true)
+    val filteredDiaries = remember(diaries, filterDate, query) {
+        diaries.filter { d ->
+            (filterDate == null || d.date == filterDate.toString()) &&
+                (query.isBlank() || d.title.contains(query, true) || d.content.contains(query, true) || d.tags.contains(query, true))
+        }.sortedWith(compareByDescending<DiaryEntity> { it.pinned }.thenByDescending { it.date }.thenByDescending { it.updatedAt })
     }
+
+    val filteredNotes = remember(notes, query) {
+        notes.filter { n ->
+            query.isBlank() || n.title.contains(query, true) || n.content.contains(query, true) || n.tags.contains(query, true)
+        }.sortedWith(compareByDescending<NoteEntity> { it.pinned }.thenByDescending { it.updatedAt })
+    }
+
+    val filteredTodos = remember(todos, query) {
+        todos.filter { t ->
+            query.isBlank() || t.title.contains(query, true) || t.detail.contains(query, true) || t.courseName.contains(query, true)
+        }
+    }
+
+    val streakDays = remember(diaries) { container.journalRepository.streakDays(diaries) }
+    val daysTogether = remember(settings.firstOpen) { DateUtils.daysTogether(settings.firstOpen) }
 
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
@@ -170,7 +179,7 @@ fun JournalScreen(
                     Column(Modifier.weight(1f)) {
                         Text("手账", style = MaterialTheme.typography.headlineMedium, color = XColor.Ink)
                         Text(
-                            "陪你 ${DateUtils.daysTogether(settings.firstOpen)} 天 · 连续记录 ${container.journalRepository.streakDays(diaries)} 天",
+                            "陪你 $daysTogether 天 · 连续记录 $streakDays 天",
                             style = MaterialTheme.typography.bodySmall,
                             color = XColor.InkSecondary
                         )
@@ -852,6 +861,7 @@ private fun DiaryCard(diary: DiaryEntity, onClick: () -> Unit) {
 
 @Composable
 private fun NoteList(notes: List<NoteEntity>, queryEmpty: Boolean, onOpen: (NoteEntity) -> Unit) {
+    val palette = noteColors()
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 100.dp),
@@ -876,7 +886,6 @@ private fun NoteList(notes: List<NoteEntity>, queryEmpty: Boolean, onOpen: (Note
             }
         }
         items(notes, key = { it.id }) { note ->
-            val palette = noteColors()
             Surface(
                 onClick = { onOpen(note) },
                 shape = RoundedCornerShape(18.dp),

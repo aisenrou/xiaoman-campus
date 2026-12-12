@@ -55,6 +55,18 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun setUserAvatar(path: String) {
+        viewModelScope.launch { container.settingsStore.setString(SK.USER_AVATAR_PATH, path) }
+    }
+
+    fun setAiAvatar(path: String) {
+        viewModelScope.launch { container.settingsStore.setString(SK.AI_AVATAR_PATH, path) }
+    }
+
+    fun setHomeBackground(path: String) {
+        viewModelScope.launch { container.settingsStore.setString(SK.HOME_BACKGROUND_PATH, path) }
+    }
+
     fun setDarkMode(enabled: Boolean) {
         viewModelScope.launch {
             container.settingsStore.edit { p ->

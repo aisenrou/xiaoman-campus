@@ -2,6 +2,7 @@ package com.xiaoman.campus.data.ai
 
 import com.xiaoman.campus.data.AppLogger
 import com.xiaoman.campus.data.DateUtils
+import com.xiaoman.campus.data.FoodRepository
 import com.xiaoman.campus.data.LedgerRepository
 import com.xiaoman.campus.data.ScheduleRepository
 import com.xiaoman.campus.data.SettingsStore
@@ -17,6 +18,9 @@ import com.xiaoman.campus.data.model.ParsedLedger
 import com.xiaoman.campus.data.model.ParsedMeal
 import com.xiaoman.campus.data.model.QuickParseResult
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * 聊天识图的“随手一记”：
@@ -29,7 +33,8 @@ class VisionRecordService(
     private val aiClient: AiClient,
     private val quickRecordService: QuickRecordService,
     private val ledgerRepository: LedgerRepository,
-    private val scheduleRepository: ScheduleRepository
+    private val scheduleRepository: ScheduleRepository,
+    private val foodRepository: FoodRepository
 ) {
     suspend fun record(imageDataUrl: String, userText: String): Result<String> {
         val settings = settingsStore.current()
@@ -55,12 +60,12 @@ JSON 结构：
     "amount":0,
     "items":[{"name":"", "grams":0, "per100g":{"kcal":0,"protein":0,"fat":0,"carbs":0,"sugar":0,"sodium":0,"fiber":0,"va":0,"vc":0,"ve":0,"vb1":0,"vb2":0,"calcium":0,"iron":0,"zinc":0,"potassium":0}}]
   },
-  "bills":[{"amount":0,"direction":"expense|income","merchant":"","note":"","category":"餐饮 / 午餐"}],
+  "bills":[{"amount":0,"direction":"expense|income","merchant":"","note":"","category":"餐饮 / 午餐","date":"2026-12-08 16:12"}],
   "reply":"一句自然的短话"
 }
 课表要求：dayOfWeek 用 1-7 表示周一到周日，startSlot/endSlot 是第几节；只按图片里能看到的课程填写，看不清的不要编造。
 食物要求：按图片里的份量估 grams，per100g 必填 16 项；如果图片里还有价格，填 food.amount，否则 0。
-账单要求：只识别图片里明确出现的金额、方向、商户；不要编造。
+账单要求：只识别图片里明确出现的金额、方向、商户和交易时间；date 填图片上显示的交易时间，格式 yyyy-MM-dd HH:mm（只有月日就填 MM-dd HH:mm，只有时间就填 HH:mm），看不到日期时间就留空，不要编造。
 用户身体档案：身高 ${settings.heightCm.toInt()}cm，体重 ${"%.1f".format(settings.weightKg)}kg，年龄 ${settings.age.coerceAtLeast(1)}，${if (settings.gender == "female") "女" else "男"}。
 每日微量参考：钙 ${micro.calcium.toInt()}mg、铁 ${micro.iron.toInt()}mg、锌 ${micro.zinc.toInt()}mg、VC ${micro.vc.toInt()}mg、VA ${micro.va.toInt()}μg、钾 ${micro.potassium.toInt()}mg；热量约 ${body.kcal.toInt()} kcal。
         """.trimIndent()
@@ -159,6 +164,16 @@ JSON 结构：
         // 图片里没写价格时，允许从配文里补金额，避免跳过文字解析后这顿饭的花销丢失。
         val amount = food.optDouble("amount", 0.0).takeIf { it > 0.0 } ?: parseTextAmount(userText)
         val now = System.currentTimeMillis()
+        val recentMeals = foodRepository.getMeals(DateUtils.todayKey())
+            .filter { kotlin.math.abs(it.time - now) < 10 * 60_000L && it.mealType == mealType.label }
+        val recentNames = recentMeals.map { it.foodName.trim() }.filter { it.isNotBlank() }
+        if (recentNames.isNotEmpty() && items.all { item ->
+                recentNames.any { existing -> existing.equals(item.name.trim(), ignoreCase = true) }
+            }
+        ) {
+            AppLogger.i("VisionRecord", "10 分钟内已记过同一顿，跳过重复写入")
+            return Result.success("这顿刚刚已经记过了，没有重复写")
+        }
         val meal = ParsedMeal(mealType = mealType.label, items = items, time = now)
         val ledger = if (amount > 0) ParsedLedger(
             type = "expense",
@@ -185,15 +200,28 @@ JSON 结构：
         val bills = json.optJSONArray("bills") ?: return Result.success("")
         var count = 0
         var total = 0.0
+        var duplicated = 0
+        val recentWindowStart = System.currentTimeMillis() - 10 * 60_000L
+        val recentBills = ledgerRepository.getBetween(recentWindowStart, System.currentTimeMillis())
         for (i in 0 until bills.length()) {
             val o = bills.optJSONObject(i) ?: continue
             val amount = o.optDouble("amount", 0.0)
             if (amount <= 0) continue
             val direction = if (o.optString("direction") == "income") "income" else "expense"
+            if (recentBills.any {
+                    it.source == "vision" && it.type == direction &&
+                        kotlin.math.abs(it.amount - amount) < 0.01
+                }
+            ) {
+                duplicated++
+                continue
+            }
             val merchant = o.optString("merchant").trim()
             val note = o.optString("note").trim()
             val category = o.optString("category").trim().ifBlank { "其他" }
-            val external = "vision|${System.currentTimeMillis()}|$amount|$merchant|$i"
+            // 用图片上显示的交易时间，而不是导入时间；识别不到才退回现在。
+            val time = parseBillTime(o.optString("date").trim().ifBlank { o.optString("time").trim() })
+            val external = "vision|$time|$amount|$merchant|$i"
             ledgerRepository.add(
                 TransactionEntity(
                     type = direction,
@@ -202,7 +230,7 @@ JSON 结构：
                     account = "图片账单",
                     tags = "识图账单",
                     note = listOf(merchant, note).filter { it.isNotBlank() }.joinToString(" · ").take(80),
-                    time = System.currentTimeMillis(),
+                    time = time,
                     source = "vision",
                     externalId = external
                 )
@@ -210,7 +238,77 @@ JSON 结构：
             count++
             total += amount
         }
-        return if (count == 0) Result.success("") else Result.success("识图记下 $count 笔账单，共 ¥${"%.2f".format(total)}")
+        return when {
+            count == 0 && duplicated > 0 -> Result.success("这笔账单刚刚已经记过了，没有重复写")
+            count == 0 -> Result.success("")
+            else -> Result.success("识图记下 $count 笔账单，共 ¥${"%.2f".format(total)}")
+        }
+    }
+
+    /**
+     * 解析账单图片里的交易时间。
+     * 支持「2026-12-08 16:12」「12月8日 16:12」「12-08 16:12」「昨天 18:20」「16:12」等写法，
+     * 完全识别不到时才用当前时间。
+     */
+    private fun parseBillTime(raw: String): Long {
+        val now = LocalDateTime.now()
+        var text = raw.trim()
+            .replace("T", " ")
+            .replace("/", "-")
+            .replace("年", "-").replace("月", "-")
+            .replace("日", " ").replace("号", " ")
+            .replace(Regex("[（(].*?[）)]"), " ")
+            .replace(Regex("星期[一二三四五六日天]"), " ")
+            .replace(Regex("周[一二三四五六日天]"), " ")
+            .trim()
+        if (text.isBlank()) return System.currentTimeMillis()
+        val dayOffset = when {
+            text.startsWith("前天") -> {
+                text = text.removePrefix("前天").trim(); -2
+            }
+            text.startsWith("昨天") -> {
+                text = text.removePrefix("昨天").trim(); -1
+            }
+            text.startsWith("今天") -> {
+                text = text.removePrefix("今天").trim(); 0
+            }
+            else -> 0
+        }
+        val base = now.toLocalDate().plusDays(dayOffset.toLong())
+        val timeMatch = Regex("(\\d{1,2}):(\\d{2})(?::(\\d{2}))?").find(text)
+        var hour = timeMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val minute = timeMatch?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 0
+        val second = timeMatch?.groupValues?.getOrNull(3)?.toIntOrNull() ?: 0
+        if (text.contains("下午") || text.contains("晚上") || text.contains("傍晚")) {
+            if (hour in 1..11) hour += 12
+        } else if (text.contains("上午") || text.contains("凌晨") || text.contains("早上")) {
+            if (hour == 12) hour = 0
+        }
+        val datePart = Regex("\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}-\\d{1,2}").find(text)?.value
+        var date = base
+        if (datePart != null) {
+            val parts = datePart.split("-").mapNotNull { it.toIntOrNull() }
+            date = when (parts.size) {
+                3 -> runCatching { LocalDate.of(parts[0], parts[1], parts[2]) }.getOrDefault(base)
+                2 -> {
+                    val candidate = runCatching { LocalDate.of(now.year, parts[0], parts[1]) }
+                        .getOrDefault(base)
+                    // 只有月日时，明显晚于今天就当作去年的账单。
+                    if (candidate.isAfter(now.toLocalDate().plusDays(1))) candidate.minusYears(1) else candidate
+                }
+                else -> base
+            }
+        } else if (timeMatch == null) {
+            return System.currentTimeMillis()
+        }
+        val dateTime = date.atTime(hour, minute, second)
+        // 只有时间、没有日期的截图：时间还没到就按昨天。
+        val finalTime = if (datePart == null && dayOffset == 0 && dateTime.isAfter(now.plusMinutes(1))) {
+            dateTime.minusDays(1)
+        } else {
+            dateTime
+        }
+        return finalTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
     private fun parseTextAmount(text: String): Double {

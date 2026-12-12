@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -43,6 +44,10 @@ class LedgerViewModel(private val container: AppContainer) : ViewModel() {
         container.ledgerRepository.observeMonth(DateUtils.prevMonth(m))
     }
 
+    val pendingAutoLedger = container.autoLedgerRepository.pending()
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val state = combine(settings, month, transactions, prevTransactions) { s, m, tx, prev ->
         LedgerUiState(
             settings = s,
@@ -67,11 +72,15 @@ class LedgerViewModel(private val container: AppContainer) : ViewModel() {
             if (entity.id == 0L) container.ledgerRepository.add(entity)
             else container.ledgerRepository.update(entity)
             container.ledgerRepository.ensureMonthlyAllowance()
+            com.xiaoman.campus.data.widget.WidgetRefresh.refreshExpense(container.appContext)
         }
     }
 
     fun delete(entity: TransactionEntity) {
-        viewModelScope.launch { container.ledgerRepository.delete(entity) }
+        viewModelScope.launch {
+            container.ledgerRepository.delete(entity)
+            com.xiaoman.campus.data.widget.WidgetRefresh.refreshExpense(container.appContext)
+        }
     }
 
     fun saveBudget(
@@ -97,6 +106,7 @@ class LedgerViewModel(private val container: AppContainer) : ViewModel() {
     fun importBills(list: List<TransactionEntity>, onDone: (Int) -> Unit) {
         viewModelScope.launch {
             val count = container.ledgerRepository.importBills(list)
+            com.xiaoman.campus.data.widget.WidgetRefresh.refreshExpense(container.appContext)
             onDone(count)
         }
     }

@@ -19,6 +19,7 @@ import com.xiaoman.campus.data.model.NutrientStatus
 import com.xiaoman.campus.data.schedule.SectionTimes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -108,7 +109,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             allowanceReceived = tx.any { it.type == "income" && it.category == "赈灾粮" },
             bodyTargets = targets
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState(settings = AppSettings()))
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState(settings = AppSettings()))
 
     fun refreshAllowance() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

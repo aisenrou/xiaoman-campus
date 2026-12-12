@@ -83,7 +83,14 @@ fun BillImportSheet(
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("读不到文件")
-                    val name = uri.lastPathSegment.orEmpty()
+                    val name = runCatching {
+                        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                if (index >= 0) cursor.getString(index) else null
+                            } else null
+                        }
+                    }.getOrNull() ?: uri.lastPathSegment.orEmpty()
                     BillImporter.parse(bytes, name)
                 }
             }
@@ -106,7 +113,7 @@ fun BillImportSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("导入旧账本 / 支付账单", style = MaterialTheme.typography.headlineSmall, color = XColor.Ink)
-                    Text("支持微信、支付宝和常见记账 App 的 CSV 导出", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+                    Text("支持 XLSX、CSV、TSV，没有表头也能自动识别", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = XColor.InkSecondary)
@@ -116,8 +123,8 @@ fun BillImportSheet(
             XiaomanCard(padding = PaddingValues(14.dp), background = XColor.PineSoft.copy(alpha = 0.4f), borderColor = Color.Transparent) {
                 Text("微信：我 → 服务 → 钱包 → 账单 → 常见问题 → 下载账单 → 用于个人对账", style = MaterialTheme.typography.bodySmall, color = XColor.Ink)
                 Text("支付宝：我的 → 账单 → 右上角… → 开具交易流水证明 → 用于个人对账", style = MaterialTheme.typography.bodySmall, color = XColor.Ink)
-                Text("其他记账 App：在「设置 / 数据 / 导出」里导出 CSV，表头里有金额和时间就能导入。", style = MaterialTheme.typography.bodySmall, color = XColor.Ink)
-                Text("把下载到的 CSV 选进来即可；如果是压缩包，先解压出 CSV（有密码的压缩包需要你自己解压）。重复导入会自动跳过。", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
+                Text("其他记账 App：在「设置 / 数据 / 导出」里导出 XLSX、CSV 或 TSV。有没有表头都可以，每行带时间和金额就能导入。", style = MaterialTheme.typography.bodySmall, color = XColor.Ink)
+                Text("微信新版账单默认是 XLSX，直接选即可；下载到的是压缩包时先解压（有密码的需要自己解压）。重复导入会自动跳过。", style = MaterialTheme.typography.bodySmall, color = XColor.InkSecondary)
             }
             Spacer(Modifier.height(10.dp))
             Button(
@@ -134,7 +141,7 @@ fun BillImportSheet(
                 } else {
                     Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("选择账单 CSV 文件")
+                    Text("选择 XLSX / CSV / TSV 文件")
                 }
             }
             error?.let {

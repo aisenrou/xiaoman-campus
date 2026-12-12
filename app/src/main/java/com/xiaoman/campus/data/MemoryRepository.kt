@@ -93,19 +93,22 @@ class MemoryRepository(private val dao: MemoryDao) {
         val all = dao.getAll()
         if (all.isEmpty()) return emptyList()
         val tokens = tokens(query)
-        val scored = all.map { memory ->
-            var score = memory.importance * 1.6
-            if (memory.pinned) score += 12
-            if (memory.source == "manual") score += 1
-            val haystack = memory.content + " " + memory.keywords + " " + memory.category
-            tokens.forEach { token ->
-                if (token.length >= 2 && haystack.contains(token, ignoreCase = true)) score += 3.5
-            }
-            val days = ((System.currentTimeMillis() - memory.updatedAt) / 86_400_000L).coerceAtLeast(0)
-            score += (5 - days).coerceAtLeast(0) * 0.25
-            memory to score
-        }.sortedByDescending { it.second }
-        val top = scored.take(limit.coerceAtLeast(1)).map { it.first }
+        val scored = all.asSequence()
+            // 每日数据快照已经由校园上下文单独提供，不再当成“记忆”，否则很生硬。
+            .filter { it.source != "data" }
+            .map { memory ->
+                var score = memory.importance * 1.6
+                if (memory.pinned) score += 12
+                if (memory.source == "manual") score += 1
+                val haystack = memory.content + " " + memory.keywords + " " + memory.category
+                tokens.forEach { token ->
+                    if (token.length >= 2 && haystack.contains(token, ignoreCase = true)) score += 3.5
+                }
+                val days = ((System.currentTimeMillis() - memory.updatedAt) / 86_400_000L).coerceAtLeast(0)
+                score += (5 - days).coerceAtLeast(0) * 0.25
+                memory to score
+            }.sortedByDescending { it.second }
+        val top = scored.take(limit.coerceAtLeast(1)).map { it.first }.toList()
         if (top.isNotEmpty()) dao.touch(top.map { it.id })
         return top
     }
@@ -113,11 +116,11 @@ class MemoryRepository(private val dao: MemoryDao) {
     fun buildContext(memories: List<MemoryEntity>): String {
         if (memories.isEmpty()) return ""
         return buildString {
-            appendLine("[关于用户的长期记忆]")
+            appendLine("[你们之间的一些事]")
             memories.forEach { m ->
-                appendLine("- ${m.content}（${m.category}${if (m.pinned) " · 重要" else ""}）")
+                appendLine("- ${m.content.trim().take(160)}")
             }
-            appendLine("这些是你记得的事，用的时候自然带出来，不要逐条复述，也别提“数据库”“记忆库”这些词。")
+            appendLine("这些只是你自然记得的背景，不是台词。一次回复最多带出 1 条，别逐条念，也别说“我记得你说过”“根据记忆”这种话。")
         }
     }
 

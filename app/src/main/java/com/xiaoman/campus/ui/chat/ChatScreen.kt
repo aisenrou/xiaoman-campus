@@ -3,6 +3,10 @@ package com.xiaoman.campus.ui.chat
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import android.os.Build
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,6 +46,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
@@ -58,7 +64,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,9 +90,13 @@ import com.xiaoman.campus.data.AppContainer
 import com.xiaoman.campus.data.DateUtils
 import com.xiaoman.campus.data.db.ChatActionEntity
 import com.xiaoman.campus.data.db.ChatMessageEntity
+import com.xiaoman.campus.ui.components.UserAvatar
 import com.xiaoman.campus.ui.components.XiaomanAvatar
 import com.xiaoman.campus.ui.components.TypingDots
+import androidx.core.content.ContextCompat
 import com.xiaoman.campus.ui.theme.XColor
+import kotlinx.coroutines.launch
+import java.io.File
 import com.xiaoman.campus.ui.util.SimpleVmFactory
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
@@ -139,6 +152,71 @@ fun ChatScreen(
         }
     }
 
+    val scope = rememberCoroutineScope()
+    var voiceRecording by remember { mutableStateOf(false) }
+    var voiceBusy by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voiceFile by remember { mutableStateOf<File?>(null) }
+
+    fun startVoice() {
+        runCatching {
+            val file = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
+            val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context)
+            else @Suppress("DEPRECATION") MediaRecorder()
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioSamplingRate(16_000)
+            r.setOutputFile(file.absolutePath)
+            r.prepare()
+            r.start()
+            recorder = r
+            voiceFile = file
+            voiceRecording = true
+        }.onFailure {
+            Toast.makeText(context, "录音没打开：${it.message?.take(40) ?: "检查麦克风权限"}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun stopVoice() {
+        val r = recorder
+        recorder = null
+        voiceRecording = false
+        runCatching { r?.stop() }
+        runCatching { r?.release() }
+        val file = voiceFile
+        voiceFile = null
+        if (file == null || !file.exists() || file.length() < 512) {
+            Toast.makeText(context, "这次没录到声音，再试一次", Toast.LENGTH_SHORT).show()
+            runCatching { file?.delete() }
+            return
+        }
+        scope.launch {
+            voiceBusy = true
+            container.aiClient.transcribe(file)
+                .onSuccess { text ->
+                    if (text.isNotBlank()) input = (input + text).take(500)
+                }
+                .onFailure {
+                    Toast.makeText(context, "语音识别失败：${it.message?.take(60) ?: "检查语音 API 设置"}", Toast.LENGTH_LONG).show()
+                }
+            voiceBusy = false
+            runCatching { file.delete() }
+        }
+    }
+
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoice()
+        else Toast.makeText(context, "没有麦克风权限，语音输入用不了", Toast.LENGTH_SHORT).show()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { recorder?.release() }
+            recorder = null
+        }
+    }
+
     LaunchedEffect(state.messages.size, state.sending, state.pendingActions.size) {
         val count = state.messages.size + state.pendingActions.size + if (state.sending) 1 else 0
         if (count > 0) runCatching { listState.animateScrollToItem(count - 1) }
@@ -171,9 +249,6 @@ fun ChatScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = XColor.InkSecondary
                 )
-            }
-            IconButton(onClick = onQuickRecord) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = "AI 速记", tint = XColor.WheatDeep)
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
@@ -263,7 +338,13 @@ fun ChatScreen(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
-                    MessageBubble(message, state.settings.aiNickname, state.settings.aiAvatarPath, onRetry = vm::retry)
+                    MessageBubble(
+                        message,
+                        state.settings.aiNickname,
+                        state.settings.aiAvatarPath,
+                        state.settings.userAvatarPath,
+                        onRetry = vm::retry
+                    )
                 }
                 items(state.pendingActions, key = { "action-${it.id}" }) { action ->
                     ChatActionCard(
@@ -332,6 +413,40 @@ fun ChatScreen(
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = "速记", tint = XColor.WheatDeep, modifier = Modifier.size(17.dp))
                         }
                     }
+                    if (state.settings.voiceInputEnabled) {
+                        IconButton(
+                            onClick = {
+                                if (voiceRecording) {
+                                    stopVoice()
+                                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    startVoice()
+                                } else {
+                                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            enabled = !voiceBusy,
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(
+                                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                                    .background(if (voiceRecording) XColor.DangerSoft else XColor.BerrySoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (voiceBusy) {
+                                    CircularProgressIndicator(Modifier.size(15.dp), color = XColor.Berry, strokeWidth = 2.dp)
+                                } else {
+                                    Icon(
+                                        if (voiceRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                        contentDescription = if (voiceRecording) "结束录音" else "语音输入",
+                                        tint = if (voiceRecording) XColor.Danger else XColor.Berry,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (state.settings.visionEnabled) {
                         IconButton(
                             onClick = { imagePicker.launch("image/*") },
@@ -349,7 +464,16 @@ fun ChatScreen(
                     OutlinedTextField(
                         value = input,
                         onValueChange = { if (it.length <= 500) input = it },
-                        placeholder = { Text("跟${state.settings.aiNickname}说点什么…", color = XColor.InkTertiary) },
+                        placeholder = {
+                            Text(
+                                when {
+                                    voiceRecording -> "正在录音，再点一下麦克风结束"
+                                    voiceBusy -> "正在转文字…"
+                                    else -> "跟${state.settings.aiNickname}说点什么…"
+                                },
+                                color = XColor.InkTertiary
+                            )
+                        },
                         maxLines = 4,
                         shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -449,7 +573,13 @@ private fun ChatActionCard(action: ChatActionEntity, onConfirm: () -> Unit, onCa
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessageEntity, aiName: String, avatarPath: String, onRetry: () -> Unit) {
+private fun MessageBubble(
+    message: ChatMessageEntity,
+    aiName: String,
+    avatarPath: String,
+    userAvatarPath: String,
+    onRetry: () -> Unit
+) {
     if (message.role == "system") {
         Text(
             message.content,
@@ -515,6 +645,10 @@ private fun MessageBubble(message: ChatMessageEntity, aiName: String, avatarPath
                     }
                 }
             }
+        }
+        if (isUser) {
+            Spacer(Modifier.width(8.dp))
+            UserAvatar(30.dp, userAvatarPath, "我")
         }
     }
 }

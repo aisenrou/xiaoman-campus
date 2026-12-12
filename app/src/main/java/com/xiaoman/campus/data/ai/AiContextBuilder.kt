@@ -42,7 +42,8 @@ class AiContextBuilder(
     private val xiaomanDiaryRepository: XiaomanDiaryRepository,
     private val supplementRepository: SupplementRepository,
     private val socialLedgerRepository: SocialLedgerRepository,
-    private val countdownRepository: CountdownRepository
+    private val countdownRepository: CountdownRepository,
+    private val healthRepository: com.xiaoman.campus.data.health.HealthConnectRepository
 ) {
     suspend fun build(settings: AppSettings, query: String = ""): String = runCatching {
         val now = LocalDateTime.now()
@@ -80,6 +81,8 @@ class AiContextBuilder(
         val todayExceptions = exceptions.filter { it.date == today.toString() }
         val diaries = journalRepository.getAllDiaries()
         val weather = weatherRepository.state.value.data
+        // 健康数据仍是实验功能，只在开发者模式下参与上下文，避免普通用户被不可用数据误导。
+        val health = if (settings.developerMode) healthRepository.effectiveSnapshot() else null
         val memoryLimit = when (settings.memoryLevel) {
             "full" -> 20
             "digest" -> 5
@@ -131,9 +134,19 @@ class AiContextBuilder(
             "${it.category}${if (it.note.isNotBlank()) "·${it.note.take(10)}" else ""} ${MoneyUtils.formatShort(it.amount)}元"
         }
 
+        val hour = now.hour
+        val period = when (hour) {
+            in 5..8 -> "清晨"
+            in 9..11 -> "上午"
+            in 12..13 -> "中午"
+            in 14..17 -> "下午"
+            in 18..22 -> "晚上"
+            else -> "深夜"
+        }
         buildString {
             appendLine("[校园上下文]")
-            appendLine("现在：${now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd EEEE HH:mm", Locale.CHINA))}，第${week}周")
+            appendLine("现在：${now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd EEEE HH:mm", Locale.CHINA))}（24 小时制，$period ${hour}点${now.minute}分），第${week}周")
+            appendLine("时间提醒：${period}不是深夜，不要在这个点催用户睡觉；只有 23:00 以后才适合提“该睡了”。")
             appendLine("用户昵称：${settings.userNickname}")
             val bodyTargets = BodyCalculator.targets(settings)
             if (bodyTargets.hasProfile) {
@@ -157,6 +170,11 @@ class AiContextBuilder(
                 )
             } else {
                 appendLine("天气：用户还没设置城市")
+            }
+            if (health != null && health.hasAny) {
+                val source = if (health.source == "manual") "用户从健康 App 截图识别或手动录入" else "Health Connect"
+                appendLine("健康数据（$source，记录于 ${health.dateLabel()}）：${health.summaryText()}")
+                appendLine("这些数据可以自然参考，比如聊到睡眠、走路、心率时提一句；不要逐条播报，也不要做医疗诊断。")
             }
             if (transactions.isNotEmpty()) {
                 appendLine(

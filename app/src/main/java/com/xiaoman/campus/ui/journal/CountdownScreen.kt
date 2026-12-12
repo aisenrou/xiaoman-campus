@@ -85,11 +85,15 @@ class CountdownViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             if (item.id == 0L) container.countdownRepository.add(item)
             else container.countdownRepository.update(item)
+            com.xiaoman.campus.data.widget.WidgetRefresh.refreshCountdown(container.appContext)
         }
     }
 
     fun delete(item: CountdownEntity) {
-        viewModelScope.launch { container.countdownRepository.delete(item) }
+        viewModelScope.launch {
+            container.countdownRepository.delete(item)
+            com.xiaoman.campus.data.widget.WidgetRefresh.refreshCountdown(container.appContext)
+        }
     }
 }
 
